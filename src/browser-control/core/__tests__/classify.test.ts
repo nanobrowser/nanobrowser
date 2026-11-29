@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { FormFacts } from '../../probe';
 import { classify, enterSubmits } from '../interaction/classify';
 
+// Helper: classify with an optional URL
+const activateUrl = (name: string, url: string, facts: Partial<FormFacts> = {}) =>
+  classify({ mode: 'activate', name, role: 'button', facts: { ...plain, ...facts }, url }).category;
+
 const plain: FormFacts = {
   tag: 'button',
   type: 'button',
@@ -37,7 +41,9 @@ const enter = (facts: Partial<FormFacts>) =>
 describe('sensitivity classifier', () => {
   it('classifies payment, deletion and submission vocabulary, pay first', () => {
     expect(activate('Pay now')).toBe('pay');
-    expect(activate('Place order')).toBe('pay');
+    // 'Place order' is a contextual pay word: it needs a money amount or checkout URL to fire.
+    expect(activate('Place order', { money: '$99' })).toBe('pay');
+    expect(activate('Place order')).toBeNull(); // no money → not pay (issue #383)
     expect(activate('Checkout')).toBe('pay');
     expect(activate('立即购买')).toBe('pay');
     expect(activate('结账')).toBe('pay');
@@ -72,7 +78,9 @@ describe('sensitivity classifier', () => {
 
   it('follows implicit submission for Enter in a field', () => {
     // A default button that is not disabled submits, and its name decides the category.
-    expect(enter({ form: form({ defaultButton: { name: 'Place order', disabled: false } }) })).toBe('pay');
+    // 'Place order' is contextual: requires money nearby to be pay, otherwise submit.
+    expect(enter({ form: form({ defaultButton: { name: 'Place order', disabled: false } }) })).toBe('submit');
+    expect(enter({ money: '$50', form: form({ defaultButton: { name: 'Place order', disabled: false } }) })).toBe('pay');
     expect(enter({ form: form({ defaultButton: { name: 'Delete account', disabled: false } }) })).toBe('delete');
     expect(enter({ form: form() })).toBe('submit');
     // A disabled default button: Enter does not submit.
@@ -192,5 +200,62 @@ describe('enrichments', () => {
 
   it('Enter in a form whose default button is "Create" submits it', () => {
     expect(enter({ form: form({ defaultButton: { name: 'Create', disabled: false } }) })).toBe('submit');
+  });
+});
+
+// Regression tests for issue #383: overly-strict payment detection on non-payment pages.
+// Ambiguous labels (buy, subscribe, book now, etc.) must NOT trigger 'pay' when no money
+// amount is present and the URL is not a checkout/payment path.
+describe('contextual pay words (issue #383)', () => {
+  it('does not flag "book now" on a listing page with no money amount', () => {
+    expect(activate('Book now')).toBeNull();
+    expect(activate('Book Now')).toBeNull();
+  });
+
+  it('does not flag "buy" on a marketing page with no money amount', () => {
+    expect(activate('Buy')).toBeNull();
+    expect(activate('Buy now')).toBeNull();
+  });
+
+  it('does not flag "subscribe" on a newsletter sign-up page with no money amount', () => {
+    expect(activate('Subscribe')).toBeNull();
+  });
+
+  it('does not flag "order now" / "place order" on a preview page with no money amount', () => {
+    expect(activate('Order now')).toBeNull();
+    expect(activate('Place order')).toBeNull();
+    expect(activate('Place the order')).toBeNull();
+    expect(activate('Complete order')).toBeNull();
+  });
+
+  it('flags contextual words when a money amount is nearby', () => {
+    expect(activate('Book now', { money: '$120/night' })).toBe('pay');
+    expect(activate('Buy now', { money: '€49.99' })).toBe('pay');
+    expect(activate('Subscribe', { money: '$9.99/month' })).toBe('pay');
+    expect(activate('Place order', { money: '¥3,800' })).toBe('pay');
+    expect(activate('下单', { money: '¥500' })).toBe('pay');
+    expect(activate('订阅', { money: '$5' })).toBe('pay');
+  });
+
+  it('flags contextual words on a checkout/payment URL even without a visible money amount', () => {
+    expect(activateUrl('Book now', 'https://shop.example/checkout')).toBe('pay');
+    expect(activateUrl('Subscribe', 'https://app.example/payment/confirm')).toBe('pay');
+    expect(activateUrl('Buy now', 'https://store.example/cart/checkout')).toBe('pay');
+    expect(activateUrl('Order now', 'https://store.example/order/confirm')).toBe('pay');
+  });
+
+  it('still flags unconditionally-payment words regardless of money or URL', () => {
+    // These were and remain in PAY_WORDS (always pay).
+    expect(activate('Pay now')).toBe('pay');
+    expect(activate('Checkout')).toBe('pay');
+    expect(activate('Purchase')).toBe('pay');
+    expect(activate('Donate')).toBe('pay');
+    expect(activate('Top up')).toBe('pay');
+    expect(activate('Confirm and pay')).toBe('pay');
+    expect(activate('Transfer money')).toBe('pay');
+    expect(activate('Complete booking')).toBe('pay');
+    expect(activate('Complete purchase')).toBe('pay');
+    expect(activate('付款')).toBe('pay');
+    expect(activate('支付')).toBe('pay');
   });
 });

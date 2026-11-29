@@ -14,31 +14,50 @@ function vocabulary(english: string[], chinese: string[]): RegExp {
   return new RegExp(`\\b(?:${words.join('|')})\\b|${chinese.join('|')}`, 'i');
 }
 
+/**
+ * Unambiguously payment: these labels name a money transfer on their own and always require the user,
+ * regardless of whether a money amount appears nearby.
+ */
 export const PAY_WORDS = vocabulary(
   [
     'pay',
     'payment',
     'pay now',
-    'buy',
-    'buy now',
     'purchase',
     'checkout',
     'check out',
+    'complete purchase',
+    'complete booking',
+    'confirm and pay',
+    'transfer money',
+    'top up',
+    'donate',
+  ],
+  ['付款', '支付', '购买', '结账', '结算', '充值', '转账', '捐款'],
+);
+
+/**
+ * Ambiguously payment: these labels appear on booking/inquiry/subscription pages that do not always
+ * involve an immediate money transfer. They are treated as payment only when a money amount is visible
+ * nearby (facts.money) or the URL path names a payment or checkout context.
+ */
+export const PAY_WORDS_CONTEXTUAL = vocabulary(
+  [
+    'buy',
+    'buy now',
     'place order',
     'place the order',
     'order now',
     'complete order',
-    'complete purchase',
-    'complete booking',
     'book now',
     'subscribe',
-    'donate',
-    'confirm and pay',
-    'transfer money',
-    'top up',
   ],
-  ['付款', '支付', '购买', '下单', '结账', '结算', '充值', '订阅', '转账', '捐款'],
+  ['下单', '订阅'],
 );
+
+/** A URL path that names a payment or checkout context, used to disambiguate contextual pay words. */
+const CHECKOUT_PATH = /checkout|payment|pay(?:ment)?|purchase|cart|order\/confirm/i;
+
 export const DELETE_WORDS = vocabulary(
   [
     'delete',
@@ -118,8 +137,22 @@ export interface Classification {
   reason: string;
 }
 
+/** True when the URL path names a payment or checkout context. */
+function onCheckoutPage(url: string | undefined): boolean {
+  if (!url) return false;
+  try {
+    return CHECKOUT_PATH.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+}
+
 function byName(name: string, money: string, url?: string): Classification | null {
   if (PAY_WORDS.test(name)) return { category: 'pay', reason: `the name ${quote(name)} is payment vocabulary` };
+  // Contextual pay words require a money amount nearby or a checkout URL to avoid false positives on
+  // inquiry, listing, and subscription-preview pages (see: github.com/nanobrowser/nanobrowser/issues/383).
+  if (PAY_WORDS_CONTEXTUAL.test(name) && (money || onCheckoutPage(url)))
+    return { category: 'pay', reason: `the name ${quote(name)} is payment vocabulary with ${money ? `amount ${quote(money, 40)}` : 'a checkout URL'}` };
   // Grant before submit, so a consent form's submit button is a grant.
   if (GRANT_WORDS.test(name)) return { category: 'grant', reason: `the name ${quote(name)} grants access` };
   if (AFFIRMATIVE.test(name.trim()) && onConsentPage(url)) {
