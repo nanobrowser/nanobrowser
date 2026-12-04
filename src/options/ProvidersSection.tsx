@@ -32,10 +32,19 @@ import { CheckIcon, ChevronIcon, CloseIcon, EyeIcon, EyeOffIcon, PlusIcon, Trash
 import { t } from '@src/ui/i18n';
 import type { MessageKey } from '@src/ui/i18n';
 
-export const KINDS: Array<{ kind: ProviderKind; label: string; needsKey: boolean; baseUrl?: string }> = [
-  { kind: 'anthropic', label: 'Anthropic', needsKey: true },
-  { kind: 'openai', label: 'OpenAI', needsKey: true },
-  { kind: 'gemini', label: 'Google Gemini', needsKey: true },
+/** A kind of provider. `keyUrl` is the page where the provider's console makes an API key, linked under its key field. */
+interface KindInfo {
+  kind: ProviderKind;
+  label: string;
+  needsKey: boolean;
+  baseUrl?: string;
+  keyUrl?: string;
+}
+
+export const KINDS: KindInfo[] = [
+  { kind: 'anthropic', label: 'Anthropic', needsKey: true, keyUrl: 'https://platform.claude.com/settings/keys' },
+  { kind: 'openai', label: 'OpenAI', needsKey: true, keyUrl: 'https://platform.openai.com/api-keys' },
+  { kind: 'gemini', label: 'Google Gemini', needsKey: true, keyUrl: 'https://aistudio.google.com/apikey' },
   { kind: 'openrouter', label: 'OpenRouter', needsKey: true },
   { kind: 'bedrock', label: 'AWS Bedrock', needsKey: true, baseUrl: 'us-east-1' },
   { kind: 'ollama', label: 'Ollama', needsKey: false, baseUrl: 'http://localhost:11434' },
@@ -50,10 +59,25 @@ const EMPTY_KEYS: Record<string, string> = {};
  * Presets: cloud endpoints that speak chat completions, added as OpenAI-compatible providers but listed and named as
  * providers of their own.
  */
-const PRESETS: Array<{ id: string; label: string; baseUrl: string }> = [
-  { id: 'xai', label: 'xAI Grok', baseUrl: 'https://api.x.ai/v1' },
-  { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1' },
-  { id: 'mistral', label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1' },
+const PRESETS: Array<{ id: string; label: string; baseUrl: string; keyUrl: string }> = [
+  {
+    id: 'xai',
+    label: 'xAI Grok',
+    baseUrl: 'https://api.x.ai/v1',
+    keyUrl: 'https://console.x.ai/team/default/api-keys',
+  },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    keyUrl: 'https://platform.deepseek.com/api_keys',
+  },
+  {
+    id: 'mistral',
+    label: 'Mistral',
+    baseUrl: 'https://api.mistral.ai/v1',
+    keyUrl: 'https://admin.mistral.ai/organization/api-keys',
+  },
 ];
 
 /**
@@ -75,6 +99,20 @@ function kindInfo(kind: ProviderKind) {
 /** Whether a provider needs a key: its kind does, or it is a preset, a cloud service that always does. */
 function needsKey(provider: ProviderConfig): boolean {
   return kindInfo(provider.kind).needsKey || PRESETS.some(p => p.baseUrl === provider.baseUrl);
+}
+
+/** The page where a provider's key is made: its kind's, or its preset's, found by its address. */
+function keyUrlOf(provider: ProviderConfig): string | undefined {
+  return kindInfo(provider.kind).keyUrl ?? PRESETS.find(p => p.baseUrl === provider.baseUrl)?.keyUrl;
+}
+
+/** "Get an API key", a link to the provider's key page in a new tab. */
+export function KeyLink({ href }: { href: string }) {
+  return (
+    <a className="self-start text-sm text-nb-link underline" href={href} target="_blank" rel="noreferrer">
+      {t('models.getKey')}
+    </a>
+  );
 }
 
 function updateProvider(id: string, patch: Partial<ProviderConfig>): Promise<void> {
@@ -386,6 +424,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
   const queue = useRef<Promise<void>>(Promise.resolve());
   const testing = testingModels.size > 0;
   const key = keys[provider.id] ?? '';
+  const keyUrl = keyUrlOf(provider);
   const name = provider.name.trim();
 
   /** Lists the models with `apiKey`, the key just saved when called on saving it. */
@@ -528,6 +567,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
             {provider.kind === 'bedrock' ? (
               <span className="text-sm text-nb-muted">{t('models.bedrockKey')}</span>
             ) : null}
+            {keyUrl && !key ? <KeyLink href={keyUrl} /> : null}
           </Line>
         ) : null}
         {local || provider.kind === 'bedrock' ? (

@@ -40,6 +40,7 @@
   "models.saveName": "保存名称",
   "models.baseUrl": "服务器地址",
   "models.region": "区域",
+  "models.getKey": "获取 API 密钥",
   "models.bedrockKey": "Bedrock API 密钥。调用 AWS Marketplace 上的模型可能会让账户订阅该模型，即使调用失败。",
   "models.addModel": "添加模型",
   "models.addHint": "点击“添加”保存这个模型。",
