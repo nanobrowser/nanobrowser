@@ -1,21 +1,26 @@
-// Settings → Providers: the default model and its reasoning effort, then voice input, whose voice model comes from an
-// OpenAI or Gemini provider, then the list of providers with their keys, base URLs and models. Test models calls
+// Settings → Providers: the default model with its reasoning effort and context window, then voice input, whose voice
+// model comes from an OpenAI or Gemini provider, then the list of providers with their keys, base URLs and models. Test models calls
 // src/llm from this page; settings are written through chrome.storage, with no worker command.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { listModels } from '@src/llm';
+import { listModels, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW } from '@src/llm';
 import type { ConnectionResult, ModelList, ProviderKind } from '@src/llm';
 import type { ReasoningEffort } from '@src/llm/catalogue';
 import {
+  autoWindow,
   capabilityOf,
   DEFAULT_SETTINGS,
+  findModel,
   keysStorage,
   LOCAL_KINDS,
   providersStorage,
+  setContextWindow,
   settingsStorage,
+  windowFromText,
   withBaseUrl,
 } from '@src/store/settings';
 import type { ModelEntry, ProviderConfig } from '@src/store/settings';
+import type { ModelRef } from '@src/store/types';
 import { newId } from '@src/store/conversations';
 import { Button, Input, Notice, Select } from '@src/ui/components';
 import { SettingsCard } from './SettingsCard';
@@ -27,10 +32,19 @@ import { CheckIcon, ChevronIcon, CloseIcon, EyeIcon, EyeOffIcon, PlusIcon, Trash
 import { t } from '@src/ui/i18n';
 import type { MessageKey } from '@src/ui/i18n';
 
-export const KINDS: Array<{ kind: ProviderKind; label: string; needsKey: boolean; baseUrl?: string }> = [
-  { kind: 'anthropic', label: 'Anthropic', needsKey: true },
-  { kind: 'openai', label: 'OpenAI', needsKey: true },
-  { kind: 'gemini', label: 'Google Gemini', needsKey: true },
+/** A kind of provider. `keyUrl` is the page where the provider's console makes an API key, linked under its key field. */
+interface KindInfo {
+  kind: ProviderKind;
+  label: string;
+  needsKey: boolean;
+  baseUrl?: string;
+  keyUrl?: string;
+}
+
+export const KINDS: KindInfo[] = [
+  { kind: 'anthropic', label: 'Anthropic', needsKey: true, keyUrl: 'https://platform.claude.com/settings/keys' },
+  { kind: 'openai', label: 'OpenAI', needsKey: true, keyUrl: 'https://platform.openai.com/api-keys' },
+  { kind: 'gemini', label: 'Google Gemini', needsKey: true, keyUrl: 'https://aistudio.google.com/apikey' },
   { kind: 'openrouter', label: 'OpenRouter', needsKey: true },
   { kind: 'bedrock', label: 'AWS Bedrock', needsKey: true, baseUrl: 'us-east-1' },
   { kind: 'ollama', label: 'Ollama', needsKey: false, baseUrl: 'http://localhost:11434' },
@@ -45,10 +59,25 @@ const EMPTY_KEYS: Record<string, string> = {};
  * Presets: endpoints that speak chat completions, added as OpenAI-compatible providers but listed and named as
  * providers of their own.
  */
-const PRESETS: Array<{ id: string; label: string; baseUrl: string; needsKey?: boolean }> = [
-  { id: 'xai', label: 'xAI Grok', baseUrl: 'https://api.x.ai/v1' },
-  { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1' },
-  { id: 'mistral', label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1' },
+const PRESETS: Array<{ id: string; label: string; baseUrl: string; keyUrl?: string; needsKey?: boolean }> = [
+  {
+    id: 'xai',
+    label: 'xAI Grok',
+    baseUrl: 'https://api.x.ai/v1',
+    keyUrl: 'https://console.x.ai/team/default/api-keys',
+  },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    keyUrl: 'https://platform.deepseek.com/api_keys',
+  },
+  {
+    id: 'mistral',
+    label: 'Mistral',
+    baseUrl: 'https://api.mistral.ai/v1',
+    keyUrl: 'https://admin.mistral.ai/organization/api-keys',
+  },
   { id: 'rapid-mlx', label: 'Rapid-MLX', baseUrl: 'http://localhost:8000/v1', needsKey: false },
 ];
 
@@ -71,6 +100,20 @@ function kindInfo(kind: ProviderKind) {
 /** Whether a provider needs a key: its kind does, or its preset does (cloud presets default to requiring one). */
 function needsKey(provider: ProviderConfig): boolean {
   return kindInfo(provider.kind).needsKey || PRESETS.some(p => p.baseUrl === provider.baseUrl && p.needsKey !== false);
+}
+
+/** The page where a provider's key is made: its kind's, or its preset's, found by its address. */
+function keyUrlOf(provider: ProviderConfig): string | undefined {
+  return kindInfo(provider.kind).keyUrl ?? PRESETS.find(p => p.baseUrl === provider.baseUrl)?.keyUrl;
+}
+
+/** "Get an API key", a link to the provider's key page in a new tab. */
+export function KeyLink({ href }: { href: string }) {
+  return (
+    <a className="self-start text-sm text-nb-link underline" href={href} target="_blank" rel="noreferrer">
+      {t('models.getKey')}
+    </a>
+  );
 }
 
 function updateProvider(id: string, patch: Partial<ProviderConfig>): Promise<void> {
@@ -150,6 +193,9 @@ export function ProvidersSection() {
             </Select>
           </label>
         ) : null}
+        {current && settings.defaultModel ? (
+          <WindowField key={current} model={settings.defaultModel} providers={providers} />
+        ) : null}
       </SettingsCard>
       <VoiceCard />
       <SettingsCard title={t('settings.nav.providers')} className="flex flex-col gap-4">
@@ -164,6 +210,65 @@ export function ProvidersSection() {
         <AddProvider onAdd={choice => void add(choice)} />
       </SettingsCard>
     </section>
+  );
+}
+
+/**
+ * The default model's context window: "Auto (N)" with the window it runs at when nothing is set, or the number the user
+ * typed, stored on the model's entry so it holds wherever the model runs. Enter or leaving the field stores it; an
+ * emptied field returns to Auto; a number out of range is not stored, and the field says so.
+ */
+/** A number of tokens with ASCII digits and comma groups, which the field reads back whatever the browser's locale. */
+const tokens = (n: number) => n.toLocaleString('en-US');
+
+function WindowField({ model, providers }: { model: ModelRef; providers: ProviderConfig[] }) {
+  const set = findModel(providers, model)?.model.overrides?.contextWindow;
+  const auto = autoWindow(providers, model);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
+  // Read from the field itself, so a submit right after typing sees what was typed.
+  const save = (text: string) => {
+    const value = windowFromText(text);
+    if (value === undefined) return setInvalid(true);
+    setInvalid(false);
+    setDraft(null);
+    if (value !== (set ?? null)) void setContextWindow(model, value);
+  };
+  return (
+    <form
+      className="flex flex-wrap items-center gap-x-3 gap-y-1"
+      onSubmit={e => {
+        e.preventDefault();
+        const field = e.currentTarget.querySelector('input');
+        if (field) save(field.value);
+      }}>
+      <label className="flex items-center gap-3">
+        <span className="text-nb-muted">{t('models.contextWindow')}</span>
+        <Input
+          aria-label={t('models.contextWindow')}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? 'context-window-range' : undefined}
+          inputMode="numeric"
+          className="w-40"
+          value={draft ?? (set ? tokens(set) : '')}
+          placeholder={auto ? t('models.contextWindowAuto', { tokens: tokens(auto) }) : ''}
+          onChange={e => {
+            setDraft(e.target.value);
+            setInvalid(false);
+          }}
+          // Leaving the field stores only an edit.
+          onBlur={e => draft !== null && save(e.target.value)}
+        />
+      </label>
+      {invalid ? (
+        <span id="context-window-range" role="alert" className="text-sm text-nb-muted">
+          {t('models.contextWindowRange', {
+            min: tokens(MIN_CONTEXT_WINDOW),
+            max: tokens(MAX_CONTEXT_WINDOW),
+          })}
+        </span>
+      ) : null}
+    </form>
   );
 }
 
@@ -320,6 +425,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
   const queue = useRef<Promise<void>>(Promise.resolve());
   const testing = testingModels.size > 0;
   const key = keys[provider.id] ?? '';
+  const keyUrl = keyUrlOf(provider);
   const name = provider.name.trim();
 
   /** Lists the models with `apiKey`, the key just saved when called on saving it. */
@@ -462,6 +568,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
             {provider.kind === 'bedrock' ? (
               <span className="text-sm text-nb-muted">{t('models.bedrockKey')}</span>
             ) : null}
+            {keyUrl && !key ? <KeyLink href={keyUrl} /> : null}
           </Line>
         ) : null}
         {local || provider.kind === 'bedrock' ? (

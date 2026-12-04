@@ -14,7 +14,7 @@ import { useStorage } from '@src/ui/hooks';
 import { setLanguage, t, useLanguage } from '@src/ui/i18n';
 import type { MessageKey } from '@src/ui/i18n';
 import { applyTheme } from '@src/ui/theme';
-import { KeyInput, KINDS, ListedCount, OriginFix } from './ProvidersSection';
+import { KeyInput, KeyLink, KINDS, ListedCount, OriginFix } from './ProvidersSection';
 import { SettingsCard, SettingsRow } from './SettingsCard';
 import { BrowserFeaturesRow } from './BrowserFeaturesCard';
 import { listProblem, testModel } from './model-test';
@@ -257,7 +257,7 @@ function ModelSetup({ local }: { local: boolean }) {
     const entry: ModelEntry = {
       name: model,
       noToolCalling: !tested.toolCalling,
-      ...(detected ? { detectedContext: detected } : {}),
+      ...(detected ? { detectedContext: detected, detectedLoaded: !!test.patch.detectedLoaded } : {}),
       ...(test.patch.fromApi ? { fromApi: test.patch.fromApi } : {}),
       ...(test.patch.tested ? { tested: { ...test.patch.tested, at } } : {}),
     };
@@ -309,7 +309,10 @@ function ModelSetup({ local }: { local: boolean }) {
         </SettingsRow>
       ) : (
         <SettingsRow label={t('models.apiKey')}>
-          <KeyInput label={t('models.apiKey')} className="w-72 max-w-full" value={apiKey} onChange={setApiKey} />
+          <div className="flex flex-col gap-2">
+            <KeyInput label={t('models.apiKey')} className="w-72 max-w-full" value={apiKey} onChange={setApiKey} />
+            {info.keyUrl ? <KeyLink href={info.keyUrl} /> : null}
+          </div>
         </SettingsRow>
       )}
       <Button
