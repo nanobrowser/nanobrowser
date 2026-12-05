@@ -11,6 +11,7 @@ import {
   openAICompatibleBaseUrl,
   parseBedrockKey,
   redactingFetch,
+  vendorBaseUrl,
 } from './providers';
 import type { CreateModelOptions, ModelSpec, ProviderKind } from './providers';
 import { isOriginRefused } from './errors';
@@ -330,7 +331,7 @@ export async function listModels(
   let entries: Array<[string, ListEntry]>;
   switch (spec.kind) {
     case 'anthropic': {
-      const body = await get(`${spec.baseUrl || 'https://api.anthropic.com/v1'}/models?limit=100`, {
+      const body = await get(`${vendorBaseUrl('anthropic', spec.baseUrl)}/models?limit=100`, {
         'x-api-key': spec.apiKey ?? '',
         'anthropic-version': '2023-06-01',
         'anthropic-dangerous-direct-browser-access': 'true',
@@ -339,7 +340,7 @@ export async function listModels(
       break;
     }
     case 'gemini': {
-      const base = spec.baseUrl || 'https://generativelanguage.googleapis.com/v1beta';
+      const base = vendorBaseUrl('gemini', spec.baseUrl);
       const body = await get(`${base}/models?pageSize=200`, { 'x-goog-api-key': spec.apiKey ?? '' });
       // No release date: Gemini's own models first, newest version first (`gemini-3.8-flash` before
       // `gemini-2.5-flash`, an unversioned `-latest` alias above them), then the others (Gemma) by name.
@@ -368,7 +369,7 @@ export async function listModels(
     default: {
       const base =
         spec.kind === 'openai'
-          ? spec.baseUrl || 'https://api.openai.com/v1'
+          ? vendorBaseUrl('openai', spec.baseUrl)
           : openAICompatibleBaseUrl(spec.kind, spec.baseUrl);
       const body = await get(`${base}/models`, spec.apiKey ? { authorization: `Bearer ${spec.apiKey}` } : {});
       entries = ((body.data as ListEntry[]) ?? [])

@@ -42,6 +42,52 @@ export const DEFAULT_BASE_URLS: Partial<Record<ProviderKind, string>> = {
   openrouter: 'https://openrouter.ai/api/v1',
 };
 
+/** The kinds that are a vendor's own API: they carry a key for that vendor and its address in `VENDOR_BASE_URLS`. */
+export const VENDOR_KINDS: readonly ProviderKind[] = ['anthropic', 'openai', 'gemini'];
+
+/** A vendor's own API address, version suffix included: the base a vendor card uses when none is set. */
+const VENDOR_BASE_URLS: Partial<Record<ProviderKind, string>> = {
+  anthropic: 'https://api.anthropic.com/v1',
+  openai: 'https://api.openai.com/v1',
+  gemini: 'https://generativelanguage.googleapis.com/v1beta',
+};
+
+/**
+ * The API base of a vendor card: the address set, or the vendor's own. The SDKs append their paths (`/messages`,
+ * `/responses`, `/models/…:generateContent`) to the base as it is, so an address that carries a path is used as typed.
+ * A bare IP address or DNS name is taken as http on a private network (192.168.x.x, 10.x, 172.16–31.x, 127.x,
+ * localhost, .local) and https elsewhere, and one with no path is completed with the API's version suffix, so a
+ * user's own system is reached at the paths the vendor's API uses. Throws when the text is not an address.
+ */
+export function vendorBaseUrl(kind: ProviderKind, baseUrl?: string): string {
+  const text = baseUrl?.trim();
+  const fallback = VENDOR_BASE_URLS[kind];
+  if (!fallback) throw new Error(`${kind} has no vendor address`);
+  if (!text) return fallback;
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`;
+  let url: URL;
+  try {
+    url = new URL(withScheme);
+  } catch {
+    throw new Error(`"${text}" is not a valid address`);
+  }
+  // A private network speaks plain http; a bare address there is not https.
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text) && privateHost(url.hostname)) url.protocol = 'http:';
+  const path = url.pathname.replace(/\/+$/, '');
+  url.pathname = path || (kind === 'gemini' ? '/v1beta' : '/v1');
+  return url.toString().replace(/\/$/, '');
+}
+
+/** Whether a host is the machine itself or on a private network: the ranges RFC 1918 and loopback name. */
+function privateHost(host: string): boolean {
+  if (host === 'localhost' || host === '[::1]' || host.endsWith('.local')) return true;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!m) return false;
+  const a = Number(m[1]);
+  const b = Number(m[2]);
+  return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
+
 /**
  * The kinds that speak chat completions at a base URL. Their servers may refuse `reasoning_effort`, which the run's
  * fallback handles, and Test models probes them for reasoning.
@@ -139,8 +185,9 @@ export function bedrockProblem(baseUrl?: string, apiKey?: string): string | unde
 }
 
 /**
- * The OpenAI-compatible endpoint of an Ollama or LM Studio server: `/v1` is added unless the address ends with it,
- * so the user can type the server's address (ported).
+ * The OpenAI-compatible endpoint of a card's address: Ollama and LM Studio always get `/v1` unless the address ends
+ * with it; any other kind gets it only when the address carries no path, so a bare address reaches a server whose
+ * chat lives under `/v1` even when its listing also answers at the root. An address with a path is as typed.
  */
 export function openAICompatibleBaseUrl(kind: ProviderKind, baseUrl?: string): string | undefined {
   const fallback = DEFAULT_BASE_URLS[kind];
@@ -149,7 +196,15 @@ export function openAICompatibleBaseUrl(kind: ProviderKind, baseUrl?: string): s
   const url = (baseUrl?.trim() || fallback)?.replace(/\/+$/, '');
   if (!url) return undefined;
   if (kind === 'ollama' || kind === 'lmstudio') return url.endsWith('/v1') ? url : `${url}/v1`;
-  return url;
+  // A bare address gets the API's version path, as the vendor cards and the local kinds do, so a server whose chat
+  // lives under /v1 is reached even when its listing also answers at the root; an address with a path is as typed.
+  try {
+    const parsed = new URL(url);
+    if (!parsed.pathname.replace(/\/+$/, '')) parsed.pathname = '/v1';
+    return parsed.toString().replace(/\/$/, '');
+  } catch {
+    return url;
+  }
 }
 
 export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): ChatModel {
@@ -159,7 +214,7 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
     case 'anthropic': {
       const anthropic = createAnthropic({
         apiKey,
-        ...(spec.baseUrl ? { baseURL: spec.baseUrl } : {}),
+        baseURL: vendorBaseUrl('anthropic', spec.baseUrl),
         // The service worker sends an Origin header, so Anthropic requires this opt-in for browser access.
         headers: { 'anthropic-dangerous-direct-browser-access': 'true' },
         fetch,
@@ -172,18 +227,22 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
       };
     }
     case 'gemini': {
-      const google = createGoogle({ apiKey, ...(spec.baseUrl ? { baseURL: spec.baseUrl } : {}), fetch });
+      const google = createGoogle({ apiKey, baseURL: vendorBaseUrl('gemini', spec.baseUrl), fetch });
       return { spec, model: google(modelName) };
     }
     case 'openai': {
-      // The Responses API: GPT-6 models refuse function tools with reasoning on chat completions. Nothing is stored
-      // at OpenAI; each turn sends the whole history, and tool calls go back without item ids. The SDK detects the
-      // reasoning models itself.
-      const openai = createOpenAI({ apiKey, ...(spec.baseUrl ? { baseURL: spec.baseUrl } : {}), fetch });
+      // At OpenAI's own address, the Responses API: GPT-6 models refuse function tools with reasoning on chat
+      // completions. A self-hosted address speaks chat completions, the form every OpenAI-compatible server
+      // implements, so a card pointed at one does too. Nothing is stored at OpenAI; each turn sends the whole
+      // history, and tool calls go back without item ids. The SDK detects the reasoning models itself.
+      const openai = createOpenAI({ apiKey, baseURL: vendorBaseUrl('openai', spec.baseUrl), fetch });
+      const selfHosted = Boolean(spec.baseUrl?.trim());
       return {
         spec,
-        model: openai.responses(modelName),
-        providerOptions: { openai: { strictJsonSchema: false, store: false } },
+        model: selfHosted ? openai.chat(modelName) : openai.responses(modelName),
+        providerOptions: selfHosted
+          ? { openai: { strictJsonSchema: false } }
+          : { openai: { strictJsonSchema: false, store: false } },
       };
     }
     case 'bedrock': {

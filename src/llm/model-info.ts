@@ -2,7 +2,7 @@
 // One parser reads the fields any of the APIs return; a field the API does not state is left out, for the next source
 // to say.
 import { bedrockRequest } from './connection';
-import { openAICompatibleBaseUrl } from './providers';
+import { openAICompatibleBaseUrl, vendorBaseUrl } from './providers';
 import type { ModelSpec } from './providers';
 import type { LearntFacts } from './profiles';
 
@@ -120,7 +120,7 @@ export async function readModelInfo(
       return input ? { vision: input.includes('IMAGE') } : null;
     }
     case 'anthropic':
-      record = await get(`${spec.baseUrl || 'https://api.anthropic.com/v1'}/models/${id}`, {
+      record = await get(`${vendorBaseUrl('anthropic', spec.baseUrl)}/models/${id}`, {
         headers: {
           'x-api-key': spec.apiKey ?? '',
           'anthropic-version': '2023-06-01',
@@ -129,7 +129,7 @@ export async function readModelInfo(
       });
       break;
     case 'gemini':
-      record = await get(`${spec.baseUrl || 'https://generativelanguage.googleapis.com/v1beta'}/models/${id}`, {
+      record = await get(`${vendorBaseUrl('gemini', spec.baseUrl)}/models/${id}`, {
         headers: { 'x-goog-api-key': spec.apiKey ?? '' },
       });
       break;

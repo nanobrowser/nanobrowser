@@ -3,7 +3,7 @@
 // src/llm from this page; settings are written through chrome.storage, with no worker command.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { listModels, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW } from '@src/llm';
+import { listModels, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW, vendorBaseUrl, VENDOR_KINDS } from '@src/llm';
 import type { ConnectionResult, ModelList, ProviderKind } from '@src/llm';
 import type { ReasoningEffort } from '@src/llm/catalogue';
 import {
@@ -415,6 +415,9 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
   const [newModel, setNewModel] = useState('');
   const [listed, setListed] = useState<ModelList>({ models: [], hidden: [] });
   const [showAll, setShowAll] = useState(false);
+  // A vendor card points at the vendor's API or at a server of the user's own; the choice starts from the stored
+  // address, because an address already there means the card is self-hosted.
+  const [selfHosted, setSelfHosted] = useState(() => Boolean(provider.baseUrl?.trim()));
   const [listing, setListing] = useState(false);
   const [listError, setListError] = useState<{ message: string; originRefused: boolean } | null>(null);
   // Counts the lists asked for, so only the latest one's answer is shown.
@@ -570,13 +573,64 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
             {keyUrl && !key ? <KeyLink href={keyUrl} /> : null}
           </Line>
         ) : null}
-        {local || provider.kind === 'bedrock' ? (
+        {VENDOR_KINDS.includes(provider.kind) ? (
+          <Line label={t('models.endpoint')}>
+            <Select
+              aria-label={t('models.endpoint')}
+              className="w-fit sm:max-w-xs"
+              value={selfHosted ? 'self' : 'vendor'}
+              onChange={e => {
+                const self = e.target.value === 'self';
+                setSelfHosted(self);
+                if (!self && provider.baseUrl?.trim()) {
+                  // Back to the vendor's API: the stored address goes with the choice, and the models are tested
+                  // against it again, the same as an address edit.
+                  void providersStorage.set(list => list.map(p => (p.id === provider.id ? withBaseUrl(p, '') : p)));
+                  runTests(
+                    provider.models.map(m => m.name),
+                    'add',
+                  );
+                }
+              }}>
+              <option value="vendor">{t('models.endpointVendor')}</option>
+              <option value="self">{t('models.endpointSelfHosted')}</option>
+            </Select>
+            {selfHosted ? (
+              <>
+                <Input
+                  aria-label={t('models.baseUrl')}
+                  className="w-full sm:max-w-sm"
+                  value={provider.baseUrl ?? ''}
+                  placeholder={vendorBaseUrl(provider.kind)}
+                  onChange={e => {
+                    const baseUrl = e.target.value;
+                    void providersStorage.set(list =>
+                      list.map(p => (p.id === provider.id ? withBaseUrl(p, baseUrl) : p)),
+                    );
+                  }}
+                  onFocus={() => (urlAtFocus.current = provider.baseUrl ?? '')}
+                  onBlur={() => {
+                    if (urlAtFocus.current !== null && urlAtFocus.current !== (provider.baseUrl ?? '')) {
+                      runTests(
+                        provider.models.map(m => m.name),
+                        'add',
+                      );
+                    }
+                    urlAtFocus.current = null;
+                  }}
+                />
+                <span className="text-sm leading-relaxed text-nb-muted">{t('models.vendorAddressHint')}</span>
+              </>
+            ) : null}
+          </Line>
+        ) : null}
+        {provider.kind !== 'openrouter' && !VENDOR_KINDS.includes(provider.kind) ? (
           <Line label={provider.kind === 'bedrock' ? t('models.region') : t('models.baseUrl')}>
             <Input
               aria-label={provider.kind === 'bedrock' ? t('models.region') : t('models.baseUrl')}
               className="w-full sm:max-w-sm"
               value={provider.baseUrl ?? ''}
-              placeholder={provider.kind === 'bedrock' ? 'us-east-1' : info.baseUrl || 'http://localhost:8000/v1'}
+              placeholder={info.baseUrl || 'http://localhost:8000/v1'}
               onChange={e => {
                 const baseUrl = e.target.value;
                 void providersStorage.set(list => list.map(p => (p.id === provider.id ? withBaseUrl(p, baseUrl) : p)));

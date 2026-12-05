@@ -6,6 +6,7 @@ import {
   openAICompatibleBaseUrl,
   parseBedrockKey,
   redactingFetch,
+  vendorBaseUrl,
 } from '../providers';
 import type { ModelSpec } from '../providers';
 import { streamTurn } from '../stream';
@@ -262,6 +263,15 @@ describe('helpers', () => {
     expect(openAICompatibleBaseUrl('ollama')).toBe('http://localhost:11434/v1');
     expect(openAICompatibleBaseUrl('ollama', 'http://box:11434/')).toBe('http://box:11434/v1');
     expect(openAICompatibleBaseUrl('lmstudio', 'http://localhost:1234/v1')).toBe('http://localhost:1234/v1');
+    // An OpenAI-compatible address with no path gets /v1, so a server whose chat lives under it is reached; one
+    // with a path is as typed.
+    expect(openAICompatibleBaseUrl('openai-compatible', 'http://192.168.1.185:8080')).toBe(
+      'http://192.168.1.185:8080/v1',
+    );
+    expect(openAICompatibleBaseUrl('openai-compatible', 'https://gw.example.com/openai')).toBe(
+      'https://gw.example.com/openai',
+    );
+    expect(openAICompatibleBaseUrl('openai-compatible', 'http://box:9000/v1')).toBe('http://box:9000/v1');
   });
 
   it('reads a Bedrock region and splits an access key from a bearer key', () => {
@@ -298,5 +308,52 @@ describe('helpers', () => {
 
   it("keeps OpenRouter's fixed address, whatever an older card stored", () => {
     expect(openAICompatibleBaseUrl('openrouter', 'https://example.com/v1')).toBe('https://openrouter.ai/api/v1');
+  });
+
+  it('a vendor card points at the vendor when no address is set', () => {
+    expect(vendorBaseUrl('anthropic')).toBe('https://api.anthropic.com/v1');
+    expect(vendorBaseUrl('openai', '  ')).toBe('https://api.openai.com/v1');
+    expect(vendorBaseUrl('gemini')).toBe('https://generativelanguage.googleapis.com/v1beta');
+  });
+
+  it('a bare address on a private network is http, elsewhere https, with the version path added', () => {
+    expect(vendorBaseUrl('anthropic', '192.168.1.5:8080')).toBe('http://192.168.1.5:8080/v1');
+    expect(vendorBaseUrl('openai', '10.0.0.2:8000')).toBe('http://10.0.0.2:8000/v1');
+    expect(vendorBaseUrl('openai', '172.20.1.7')).toBe('http://172.20.1.7/v1');
+    expect(vendorBaseUrl('gemini', 'localhost:9000')).toBe('http://localhost:9000/v1beta');
+    expect(vendorBaseUrl('openai', 'gw.local')).toBe('http://gw.local/v1');
+    expect(vendorBaseUrl('openai', 'gateway.example.com')).toBe('https://gateway.example.com/v1');
+    expect(vendorBaseUrl('anthropic', '52.94.23.1')).toBe('https://52.94.23.1/v1');
+    // A scheme is taken as typed.
+    expect(vendorBaseUrl('openai', 'http://gateway.example.com')).toBe('http://gateway.example.com/v1');
+    expect(vendorBaseUrl('openai', 'https://192.168.1.5:8080')).toBe('https://192.168.1.5:8080/v1');
+  });
+
+  it('an address with a path is used as typed, the version path added only when it carries none', () => {
+    expect(vendorBaseUrl('anthropic', 'https://gw.example.com/v1/')).toBe('https://gw.example.com/v1');
+    expect(vendorBaseUrl('openai', 'https://gw.example.com/v2')).toBe('https://gw.example.com/v2');
+    expect(vendorBaseUrl('anthropic', 'https://gw.example.com/anthropic')).toBe('https://gw.example.com/anthropic');
+    expect(vendorBaseUrl('gemini', 'https://gw.example.com/v1beta/models')).toBe(
+      'https://gw.example.com/v1beta/models',
+    );
+  });
+
+  it('a vendor card whose text is not an address fails with a clear message', () => {
+    expect(() => vendorBaseUrl('openai', 'not an address!')).toThrow(/is not a valid address/);
+  });
+
+  it('the vendors take a custom address: chat, and its version path, go to the user\u2019s system', async () => {
+    const anthropic = await capture({
+      kind: 'anthropic',
+      modelName: 'claude-sonnet-5-5',
+      apiKey: 'k',
+      baseUrl: 'https://gw.example.com/v1',
+    });
+    expect(anthropic.url).toBe('https://gw.example.com/v1/messages');
+    // A self-hosted OpenAI card speaks chat completions, the form every OpenAI-compatible server implements.
+    const openai = await capture({ kind: 'openai', modelName: 'gpt-6-luna', apiKey: 'o', baseUrl: '10.0.0.2:8000' });
+    expect(openai.url).toBe('http://10.0.0.2:8000/v1/chat/completions');
+    const gemini = await capture({ kind: 'gemini', modelName: 'gemini-3-flash', apiKey: 'g', baseUrl: 'gw.internal' });
+    expect(gemini.url).toContain('https://gw.internal/v1beta/models/gemini-3-flash:streamGenerateContent');
   });
 });
