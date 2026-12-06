@@ -85,6 +85,19 @@ describe('export', () => {
   it('names the file from the title', () => {
     expect(exportName(conversation)).toBe('Book a table Friday.md');
   });
+
+  it('preserves blank lines inside fenced code in exported messages', () => {
+    const userText = 'Explain this example:\n\n```python\nfirst()\n\n\nsecond()\n```';
+    const assistantText = 'Here is the result:\n\n```text\nfirst\n\n\nsecond\n```';
+    const messages = [
+      e({ type: 'message', message: { role: 'user', parts: [{ type: 'text', text: userText }] } }),
+      e({ type: 'message', message: { role: 'assistant', parts: [{ type: 'text', text: assistantText }] } }),
+    ];
+
+    const md = conversationMarkdown(conversation, messages);
+
+    expect(md).toContain(`${userText}\n\n## Nanobrowser · 2026-10-07 09:00\n\n${assistantText}\n`);
+  });
 });
 
 describe('a selection', () => {
