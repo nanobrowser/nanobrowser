@@ -8,7 +8,15 @@ import { createOpenAI } from '@ai-sdk/openai';
 import type { LanguageModel } from 'ai';
 
 export type ProviderKind =
-  'anthropic' | 'openai' | 'gemini' | 'openai-compatible' | 'ollama' | 'lmstudio' | 'openrouter' | 'bedrock';
+  | 'anthropic'
+  | 'openai'
+  | 'gemini'
+  | 'openai-compatible'
+  | 'ollama'
+  | 'lmstudio'
+  | 'openrouter'
+  | 'opencode'
+  | 'bedrock';
 
 /** Everything needed to call one model. The key is passed in; src/llm never reads storage. */
 export interface ModelSpec {
@@ -40,6 +48,8 @@ export const DEFAULT_BASE_URLS: Partial<Record<ProviderKind, string>> = {
   ollama: 'http://localhost:11434/v1',
   lmstudio: 'http://localhost:1234/v1',
   openrouter: 'https://openrouter.ai/api/v1',
+  // OpenCode Go, the subscription; OpenCode Zen, pay as you go, is https://opencode.ai/zen/v1.
+  opencode: 'https://opencode.ai/zen/go/v1',
 };
 
 /**
@@ -51,6 +61,7 @@ export const CHAT_COMPLETIONS_KINDS: readonly ProviderKind[] = [
   'ollama',
   'lmstudio',
   'openrouter',
+  'opencode',
 ];
 
 /**
@@ -213,7 +224,7 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
       return { spec, model: bedrock(modelName) };
     }
     default: {
-      // Ollama, LM Studio, OpenRouter and any other OpenAI-compatible server: chat completions at the base URL.
+      // Ollama, LM Studio, OpenRouter, OpenCode and any other OpenAI-compatible server: chat completions at the base URL.
       const accounting = kind === 'openrouter' ? usageAccounting(fetch ?? globalThis.fetch) : null;
       const openai = createOpenAI({
         apiKey: apiKey || kind,
@@ -221,6 +232,9 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
         ...(kind === 'openrouter'
           ? { headers: { 'HTTP-Referer': 'https://nanobrowser.ai', 'X-Title': 'Nanobrowser' } }
           : {}),
+        // OpenCode Zen and Go refuse a request without a session id (MissingSessionID). One id per model, so a task's
+        // requests are routed to the same server.
+        ...(kind === 'opencode' ? { headers: { 'x-opencode-session': crypto.randomUUID() } } : {}),
         // OpenRouter reports a request's cost in its usage when asked.
         fetch: accounting?.fetch ?? fetch,
       });
