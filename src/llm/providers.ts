@@ -78,6 +78,15 @@ export function vendorBaseUrl(kind: ProviderKind, baseUrl?: string): string {
   return url.toString().replace(/\/$/, '');
 }
 
+/**
+ * Whether a card is pointed at a system of the user's own: an address is set on it. The settings page's endpoint
+ * choice and the API the card speaks (a self-hosted OpenAI card's chat completions, OpenAI's own Responses) both ask
+ * this one predicate, so the two cannot disagree about which system a card is at.
+ */
+export function isSelfHosted(baseUrl?: string): boolean {
+  return Boolean(baseUrl?.trim());
+}
+
 /** Whether a host is the machine itself or on a private network: the ranges RFC 1918 and loopback name. */
 function privateHost(host: string): boolean {
   if (host === 'localhost' || host === '[::1]' || host.endsWith('.local')) return true;
@@ -236,7 +245,7 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
       // implements, so a card pointed at one does too. Nothing is stored at OpenAI; each turn sends the whole
       // history, and tool calls go back without item ids. The SDK detects the reasoning models itself.
       const openai = createOpenAI({ apiKey, baseURL: vendorBaseUrl('openai', spec.baseUrl), fetch });
-      const selfHosted = Boolean(spec.baseUrl?.trim());
+      const selfHosted = isSelfHosted(spec.baseUrl);
       return {
         spec,
         model: selfHosted ? openai.chat(modelName) : openai.responses(modelName),

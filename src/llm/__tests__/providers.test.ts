@@ -4,6 +4,7 @@ import {
   bedrockRegion,
   createModel,
   openAICompatibleBaseUrl,
+  isSelfHosted,
   parseBedrockKey,
   redactingFetch,
   vendorBaseUrl,
@@ -340,6 +341,14 @@ describe('helpers', () => {
 
   it('a vendor card whose text is not an address fails with a clear message', () => {
     expect(() => vendorBaseUrl('openai', 'not an address!')).toThrow(/is not a valid address/);
+  });
+
+  it('a card is self-hosted only once an address is set, which decides the API the OpenAI card speaks', () => {
+    expect(isSelfHosted()).toBe(false);
+    expect(isSelfHosted('')).toBe(false);
+    expect(isSelfHosted('   ')).toBe(false);
+    expect(isSelfHosted('192.168.1.185:8080')).toBe(true);
+    expect(isSelfHosted('https://gw.example.com')).toBe(true);
   });
 
   it('the vendors take a custom address: chat, and its version path, go to the user\u2019s system', async () => {

@@ -3,7 +3,14 @@
 // src/llm from this page; settings are written through chrome.storage, with no worker command.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { listModels, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW, vendorBaseUrl, VENDOR_KINDS } from '@src/llm';
+import {
+  isSelfHosted,
+  listModels,
+  MAX_CONTEXT_WINDOW,
+  MIN_CONTEXT_WINDOW,
+  vendorBaseUrl,
+  VENDOR_KINDS,
+} from '@src/llm';
 import type { ConnectionResult, ModelList, ProviderKind } from '@src/llm';
 import type { ReasoningEffort } from '@src/llm/catalogue';
 import {
@@ -36,9 +43,9 @@ import type { MessageKey } from '@src/ui/i18n';
  * The placeholder of a card's address field: Bedrock's field takes a region, the others the address their kind's API
  * lives at, or a generic one when none is known. A unit test keeps Bedrock's from being lost again.
  */
-export function baseUrlPlaceholder(kind: ProviderKind, baseUrl?: string): string {
+export function baseUrlPlaceholder(kind: ProviderKind, defaultBaseUrl?: string): string {
   if (kind === 'bedrock') return 'us-east-1';
-  return baseUrl || 'http://localhost:8000/v1';
+  return defaultBaseUrl || 'http://localhost:8000/v1';
 }
 
 /**
@@ -46,7 +53,7 @@ export function baseUrlPlaceholder(kind: ProviderKind, baseUrl?: string): string
  * provider's own API, so the card says so until an address is entered.
  */
 export function needsOwnAddressNotice(selfHosted: boolean, baseUrl?: string): boolean {
-  return selfHosted && !baseUrl?.trim();
+  return selfHosted && !isSelfHosted(baseUrl);
 }
 
 /** A kind of provider. `keyUrl` is the page where the provider's console makes an API key, linked under its key field. */
@@ -434,7 +441,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
   const [showAll, setShowAll] = useState(false);
   // A vendor card points at the vendor's API or at a server of the user's own; the choice starts from the stored
   // address, because an address already there means the card is self-hosted.
-  const [selfHosted, setSelfHosted] = useState(() => Boolean(provider.baseUrl?.trim()));
+  const [selfHosted, setSelfHosted] = useState(() => isSelfHosted(provider.baseUrl));
   const [listing, setListing] = useState(false);
   const [listError, setListError] = useState<{ message: string; originRefused: boolean } | null>(null);
   // Counts the lists asked for, so only the latest one's answer is shown.
@@ -599,7 +606,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
               onChange={e => {
                 const self = e.target.value === 'self';
                 setSelfHosted(self);
-                if (!self && provider.baseUrl?.trim()) {
+                if (!self && isSelfHosted(provider.baseUrl)) {
                   // Back to the vendor's API: the stored address goes with the choice, and the models are tested
                   // against it again, the same as an address edit.
                   void providersStorage.set(list => list.map(p => (p.id === provider.id ? withBaseUrl(p, '') : p)));
@@ -637,9 +644,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
                   }}
                 />
                 {needsOwnAddressNotice(selfHosted, provider.baseUrl) ? (
-                  <span className="text-sm leading-relaxed text-amber-700 dark:text-amber-300">
-                    {t('models.selfHostedNoAddress')}
-                  </span>
+                  <Notice tone="warn">{t('models.selfHostedNoAddress')}</Notice>
                 ) : (
                   <span className="text-sm leading-relaxed text-nb-muted">{t('models.vendorAddressHint')}</span>
                 )}

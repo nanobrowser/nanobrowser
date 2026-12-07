@@ -4,7 +4,7 @@
 import { createGoogle } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import { NoTranscriptGeneratedError, transcribe } from 'ai';
-import { vendorBaseUrl } from './providers';
+import { isSelfHosted, vendorBaseUrl } from './providers';
 import type { ProviderKind } from './providers';
 
 export interface VoiceModel {
@@ -90,7 +90,7 @@ export async function transcribeAudio(
 ): Promise<string> {
   const { kind, modelName, apiKey } = spec;
   // The address the card set, completed the same way the card's chat and model list are.
-  const baseURL = spec.baseUrl?.trim() ? { baseURL: vendorBaseUrl(kind, spec.baseUrl) } : {};
+  const baseURL = isSelfHosted(spec.baseUrl) ? { baseURL: vendorBaseUrl(kind, spec.baseUrl) } : {};
   let model;
   if (kind === 'openai') model = createOpenAI({ apiKey, ...baseURL, fetch: options.fetch }).transcription(modelName);
   else if (kind === 'gemini')
