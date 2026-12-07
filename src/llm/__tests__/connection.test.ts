@@ -59,6 +59,26 @@ describe('testConnection', () => {
     const r = await testConnection({ kind: 'ollama', modelName: 'qwen3:8b' }, { fetch });
     expect(r).toMatchObject({ ok: false, originRefused: true });
   });
+
+  it('treats a vendor card pointed at a private server as local', async () => {
+    const fetch = vi.fn(async () => new Response('', { status: 403 })) as unknown as typeof globalThis.fetch;
+    const r = await testConnection(
+      { kind: 'openai', modelName: 'm', apiKey: 'k', baseUrl: 'http://192.168.1.5:8000/v1' },
+      { fetch },
+    );
+    expect(r).toMatchObject({ ok: false, originRefused: true });
+  });
+
+  it('returns a clear failed test for a malformed server address, without a request', async () => {
+    const fetch = vi.fn() as unknown as typeof globalThis.fetch;
+    const r = await testConnection(
+      { kind: 'openai', modelName: 'm', apiKey: 'k', baseUrl: 'not an address!' },
+      { fetch },
+    );
+    expect(r).toMatchObject({ ok: false, toolCalling: false });
+    expect(r.error).toMatch(/is not a valid address/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });
 
 /** CRC-32 (IEEE), as AWS's event stream frames carry it. */
@@ -526,6 +546,22 @@ describe('listModels', () => {
       async () => new Response('', { status: 403, statusText: 'Forbidden' }),
     ) as unknown as typeof globalThis.fetch;
     await expect(listModels({ kind: 'ollama' }, fetch)).rejects.toMatchObject({ originRefused: true });
+  });
+
+  it("lists a vendor's models through the server address on its card", async () => {
+    const urls: string[] = [];
+    const fetch = vi.fn(async (url: string) => {
+      urls.push(url);
+      return Response.json(url.includes('/v1beta/') ? { models: [] } : { data: [] });
+    }) as unknown as typeof globalThis.fetch;
+    await listModels({ kind: 'anthropic', apiKey: 'a', baseUrl: '192.168.1.5:8080' }, fetch);
+    await listModels({ kind: 'openai', apiKey: 'o', baseUrl: '10.0.0.2:8000' }, fetch);
+    await listModels({ kind: 'gemini', apiKey: 'g', baseUrl: 'gw.internal' }, fetch);
+    expect(urls).toEqual([
+      'http://192.168.1.5:8080/v1/models?limit=100',
+      'http://10.0.0.2:8000/v1/models',
+      'https://gw.internal/v1beta/models?pageSize=200',
+    ]);
   });
 
   it("throws with the status and the provider's own reason", async () => {

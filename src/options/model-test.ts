@@ -1,7 +1,15 @@
 // Testing one model, shared by Settings → Providers and the welcome page: the model's API first, then, for the whole
 // test, the probes of Test models. What was learnt is stored on the model's entry, unless the provider's address
 // changed meanwhile, since it describes the old server.
-import { detectContext, isCloudEndpoint, probeAsk, readModelInfo, testConnection } from '@src/llm';
+import {
+  detectContext,
+  isCloudEndpoint,
+  probeAsk,
+  readModelInfo,
+  testConnection,
+  vendorBaseUrl,
+  VENDOR_KINDS,
+} from '@src/llm';
 import type { ConnectionResult, LearntFacts } from '@src/llm';
 import { providersStorage } from '@src/store/settings';
 import type { ModelEntry, ProviderConfig } from '@src/store/settings';
@@ -34,6 +42,23 @@ export async function testModel(
   whole: boolean,
 ): Promise<ModelTest> {
   const spec = { kind: provider.kind, modelName, apiKey, baseUrl: provider.baseUrl };
+  // A malformed vendor address must fail even on a local card, where only the API would be read: otherwise the model
+  // is added with no error and the user finds out only when a run fails.
+  if (VENDOR_KINDS.includes(provider.kind)) {
+    try {
+      vendorBaseUrl(provider.kind, provider.baseUrl);
+    } catch (error) {
+      return {
+        result: {
+          ok: false,
+          toolCalling: false,
+          error: error instanceof Error ? error.message : String(error),
+          ms: 0,
+        },
+        patch: {},
+      };
+    }
+  }
   const at = new Date().toISOString();
   const api = await readModelInfo(spec);
   const patch: ModelTest['patch'] = { fromApi: api ? { ...api, at } : undefined };

@@ -119,8 +119,14 @@ export async function readModelInfo(
       const input = list(model?.inputModalities);
       return input ? { vision: input.includes('IMAGE') } : null;
     }
-    case 'anthropic':
-      record = await get(`${vendorBaseUrl('anthropic', spec.baseUrl)}/models/${id}`, {
+    case 'anthropic': {
+      let base: string;
+      try {
+        base = vendorBaseUrl('anthropic', spec.baseUrl);
+      } catch {
+        return null;
+      }
+      record = await get(`${base}/models/${id}`, {
         headers: {
           'x-api-key': spec.apiKey ?? '',
           'anthropic-version': '2023-06-01',
@@ -128,11 +134,19 @@ export async function readModelInfo(
         },
       });
       break;
-    case 'gemini':
-      record = await get(`${vendorBaseUrl('gemini', spec.baseUrl)}/models/${id}`, {
+    }
+    case 'gemini': {
+      let base: string;
+      try {
+        base = vendorBaseUrl('gemini', spec.baseUrl);
+      } catch {
+        return null;
+      }
+      record = await get(`${base}/models/${id}`, {
         headers: { 'x-goog-api-key': spec.apiKey ?? '' },
       });
       break;
+    }
     case 'ollama': {
       const root = (openAICompatibleBaseUrl(kind, spec.baseUrl) ?? '').replace(/\/v1$/, '');
       record = await get(`${root}/api/show`, { method: 'POST', body: JSON.stringify({ model: modelName }) });

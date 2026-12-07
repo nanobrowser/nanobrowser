@@ -6,6 +6,7 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogle } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import type { LanguageModel } from 'ai';
+import { isLocalHost } from './catalogue';
 
 export type ProviderKind =
   'anthropic' | 'openai' | 'gemini' | 'openai-compatible' | 'ollama' | 'lmstudio' | 'openrouter' | 'bedrock';
@@ -55,24 +56,32 @@ const VENDOR_BASE_URLS: Partial<Record<ProviderKind, string>> = {
 /**
  * The API base of a vendor card: the address set, or the vendor's own. The SDKs append their paths (`/messages`,
  * `/responses`, `/models/…:generateContent`) to the base as it is, so an address that carries a path is used as typed.
- * A bare IP address or DNS name is taken as http on a private network (192.168.x.x, 10.x, 172.16–31.x, 127.x,
- * localhost, .local) and https elsewhere, and one with no path is completed with the API's version suffix, so a
- * user's own system is reached at the paths the vendor's API uses. Throws when the text is not an address.
+ * A bare IP address or DNS name is taken as http on a local network (private, loopback, link-local, a single-label
+ * host, .local or .localhost) and https elsewhere, and one with no path is completed with the API's version suffix, so
+ * a user's own system is reached at the paths the vendor's API uses. Throws when the text is not an HTTP(S) address.
  */
 export function vendorBaseUrl(kind: ProviderKind, baseUrl?: string): string {
   const text = baseUrl?.trim();
   const fallback = VENDOR_BASE_URLS[kind];
   if (!fallback) throw new Error(`${kind} has no vendor address`);
   if (!text) return fallback;
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`;
+  // Do not quote the text back: an address a user pasted may carry a key in its userinfo or query.
+  const invalid = () =>
+    new Error(
+      'The server address is not a valid address: use http:// or https://, with no credentials, query or fragment.',
+    );
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(text);
   let url: URL;
   try {
-    url = new URL(withScheme);
+    // Only an HTTP(S) API can be called from the worker. A scheme is taken as typed; a bare address chooses one below.
+    if ((hasScheme && !/^https?:\/\//i.test(text)) || text.startsWith('//')) throw invalid();
+    url = new URL(hasScheme ? text : `https://${text}`);
   } catch {
-    throw new Error(`"${text}" is not a valid address`);
+    throw invalid();
   }
+  if (url.username || url.password || url.search || url.hash) throw invalid();
   // A private network speaks plain http; a bare address there is not https.
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text) && privateHost(url.hostname)) url.protocol = 'http:';
+  if (!hasScheme && isLocalHost(url.hostname)) url.protocol = 'http:';
   const path = url.pathname.replace(/\/+$/, '');
   url.pathname = path || (kind === 'gemini' ? '/v1beta' : '/v1');
   return url.toString().replace(/\/$/, '');
@@ -85,16 +94,6 @@ export function vendorBaseUrl(kind: ProviderKind, baseUrl?: string): string {
  */
 export function isSelfHosted(baseUrl?: string): boolean {
   return Boolean(baseUrl?.trim());
-}
-
-/** Whether a host is the machine itself or on a private network: the ranges RFC 1918 and loopback name. */
-function privateHost(host: string): boolean {
-  if (host === 'localhost' || host === '[::1]' || host.endsWith('.local')) return true;
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (!m) return false;
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
 }
 
 /**

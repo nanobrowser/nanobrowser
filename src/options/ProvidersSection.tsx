@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import {
+  isCloudEndpoint,
   isSelfHosted,
   listModels,
   MAX_CONTEXT_WINDOW,
@@ -19,7 +20,6 @@ import {
   DEFAULT_SETTINGS,
   findModel,
   keysStorage,
-  LOCAL_KINDS,
   providersStorage,
   setContextWindow,
   settingsStorage,
@@ -435,7 +435,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 function ProviderItem({ provider }: { provider: ProviderConfig }) {
   const keys = useStorage(keysStorage, EMPTY_KEYS);
   const info = kindInfo(provider.kind);
-  const local = LOCAL_KINDS.has(provider.kind) || provider.kind === 'openai-compatible';
+  const local = !isCloudEndpoint(provider.kind, provider.baseUrl);
   const [newModel, setNewModel] = useState('');
   const [listed, setListed] = useState<ModelList>({ models: [], hidden: [] });
   const [showAll, setShowAll] = useState(false);

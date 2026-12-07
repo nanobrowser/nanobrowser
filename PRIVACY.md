@@ -28,18 +28,19 @@ When you remove Nanobrowser, Chrome opens a short optional Google Form that asks
 
 ## What is sent to the providers you choose
 
-To work, Nanobrowser sends data directly from your browser to the AI providers you set up, and only to them:
+To work, Nanobrowser sends data directly from your browser to the AI providers or servers you set up, and only to them:
 
-- **Your model provider** (for example Anthropic, OpenAI, Google, OpenRouter, or a local server such as Ollama): your messages, your attachments, the content of the tabs the agent works in, and, for models that can see images, screenshots of those tabs.
-- **Your voice model provider** (OpenAI or Google), only if you turn on voice input: the audio of each recording. Recordings are not kept.
+- **Your model provider** (for example Anthropic, OpenAI, Google, OpenRouter, a server address you entered on a provider card, or a local server such as Ollama): your messages, your attachments, the content of the tabs the agent works in, and, for models that can see images, screenshots of those tabs.
+- **Your voice model provider** (OpenAI or Google, or the server address you entered on that provider's card), only if you turn on voice input: the audio of each recording. Recordings are not kept.
+
+If you enter a custom server address on a provider card, the data for that provider goes to that address, and the API key entered on the card is sent there too. Use only a server address you trust.
 
 How these providers handle your data is governed by their own privacy policies. If you use a local model, the data stays on your computer.
 
 ## API keys
 
 - You provide your own API keys.
-- Keys are stored locally in your browser, and are sent only to their own provider.
-- Keys are never included in exports and never written to logs.
+- Keys are stored locally in your browser, and are sent only to the provider endpoint you configure for that provider: the vendor's own API by default, or the custom server address you enter on its card. Keys are never included in exports and never written to logs.
 
 ## Updating from an earlier version
 
@@ -59,4 +60,4 @@ We may update this policy. Changes are published in the GitHub repository.
 
 Questions or concerns? Contact us at cws@felight.xyz.
 
-Last updated: October 13, 2026
+Last updated: December 6, 2026

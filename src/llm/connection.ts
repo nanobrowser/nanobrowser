@@ -18,7 +18,7 @@ import { isOriginRefused } from './errors';
 import { refusesImages, refusesReasoning, streamTurn } from './stream';
 import type { TurnRequest, TurnResult } from './stream';
 import type { LearntFacts } from './profiles';
-import { NOT_CHAT } from './catalogue';
+import { isCloudEndpoint, NOT_CHAT } from './catalogue';
 import type { WireEffort } from './catalogue';
 
 export interface ConnectionResult {
@@ -82,17 +82,28 @@ export async function testConnection(
   options: CreateModelOptions = {},
   ask: ProbeAsk = {},
 ): Promise<ConnectionResult> {
-  const probe: TurnRequest = {
-    // Room for a model that reasons by default to think before it calls the tool.
-    chat: createModel({ ...spec, maxOutputTokens: 1024 }, options),
-    system: 'You are testing a tool connection. Call the tool report_status with status "ok". Do not write text.',
-    messages: [{ role: 'user', content: 'Call report_status now.' }],
-    tools: PROBE_TOOL,
-    retry: { attempts: 1, baseMs: 0, maxMs: 0 },
-  };
+  let probe: TurnRequest;
+  try {
+    probe = {
+      // Room for a model that reasons by default to think before it calls the tool.
+      chat: createModel({ ...spec, maxOutputTokens: 1024 }, options),
+      system: 'You are testing a tool connection. Call the tool report_status with status "ok". Do not write text.',
+      messages: [{ role: 'user', content: 'Call report_status now.' }],
+      tools: PROBE_TOOL,
+      retry: { attempts: 1, baseMs: 0, maxMs: 0 },
+    };
+  } catch (error) {
+    // A malformed server address is a failed test, not an exception that leaves the test queue stuck.
+    return {
+      ok: false,
+      toolCalling: false,
+      error: error instanceof Error ? error.message : String(error),
+      ms: 0,
+    };
+  }
   const result = await streamTurn(probe);
   if (result.error) {
-    const local = spec.kind === 'ollama' || spec.kind === 'lmstudio' || spec.kind === 'openai-compatible';
+    const local = !isCloudEndpoint(spec.kind, spec.baseUrl);
     return {
       ok: false,
       toolCalling: false,

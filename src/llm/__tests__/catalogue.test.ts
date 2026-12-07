@@ -2,7 +2,10 @@
 // the four efforts become on the wire, with the future names of each family. Regression coverage for the order of the
 // rows.
 import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   atLeast,
   bedrockName,
@@ -10,6 +13,7 @@ import {
   defaults,
   findRow,
   isCloudEndpoint,
+  isLocalHost,
   OUTPUT_LIMIT,
   REASONING_EFFORTS,
   rows,
@@ -195,6 +199,15 @@ const MATRIX: Array<[ProviderKind, string, string | null, ReasoningSupport | und
 ];
 
 describe('the catalogue', () => {
+  it('loads directly in Node without a build, as the smoke script does', () => {
+    const url = pathToFileURL(resolve(__dirname, '../catalogue.ts')).href;
+    const script = `const m = await import(${JSON.stringify(url)});
+      if (typeof m.isCloudEndpoint !== 'function' || typeof m.isLocalHost !== 'function') {
+        throw new Error('the catalogue did not load its endpoint helpers');
+      }`;
+    execFileSync(process.execPath, ['--input-type=module', '--eval', script], { stdio: 'pipe' });
+  });
+
   it.each(MATRIX)('%s %s → %s', (kind, name, id, capability, wire, url) => {
     const baseUrl = url ?? (kind === 'openai-compatible' ? CLOUD_URL : undefined);
     expect(findRow(kind, name, undefined, isCloudEndpoint(kind, baseUrl))?.id ?? null).toBe(id);
@@ -253,6 +266,34 @@ describe('the catalogue', () => {
       undefined,
     ]) {
       expect(isCloudEndpoint('openai-compatible', url)).toBe(false);
+    }
+    // A vendor card points at the cloud API only while it has no server address of its own.
+    expect(isCloudEndpoint('openai', 'http://192.168.1.5:8000/v1')).toBe(false);
+    expect(isCloudEndpoint('anthropic', 'gpu-box')).toBe(false);
+    expect(isCloudEndpoint('gemini', 'https://gemini-gateway.example.com')).toBe(true);
+    expect(isCloudEndpoint('openai', 'api.openai.com')).toBe(true);
+  });
+
+  it('knows local host names and addresses, not only RFC 1918 IPv4', () => {
+    for (const host of [
+      'localhost',
+      'box.localhost',
+      'printer.local',
+      'gpu-box',
+      '127.0.0.1',
+      '10.0.0.2',
+      '172.20.1.7',
+      '192.168.1.5',
+      '169.254.1.2',
+      '100.64.0.1',
+      '[::1]',
+      'fd00::1',
+      'fe80::1',
+    ]) {
+      expect(isLocalHost(host)).toBe(true);
+    }
+    for (const host of ['example.com', 'api.openai.com', '8.8.8.8', '2606:4700:4700::1111']) {
+      expect(isLocalHost(host)).toBe(false);
     }
   });
 });

@@ -89,13 +89,12 @@ export async function transcribeAudio(
   options: TranscribeOptions = {},
 ): Promise<string> {
   const { kind, modelName, apiKey } = spec;
+  if (kind !== 'openai' && kind !== 'gemini') throw new Error(`${kind} has no voice models`);
   // The address the card set, completed the same way the card's chat and model list are.
   const baseURL = isSelfHosted(spec.baseUrl) ? { baseURL: vendorBaseUrl(kind, spec.baseUrl) } : {};
   let model;
   if (kind === 'openai') model = createOpenAI({ apiKey, ...baseURL, fetch: options.fetch }).transcription(modelName);
-  else if (kind === 'gemini')
-    model = createGoogle({ apiKey, ...baseURL, fetch: options.fetch }).transcription(modelName);
-  else throw new Error(`${kind} has no voice models`);
+  else model = createGoogle({ apiKey, ...baseURL, fetch: options.fetch }).transcription(modelName);
   try {
     const result = await transcribe({
       model,

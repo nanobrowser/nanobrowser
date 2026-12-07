@@ -248,32 +248,61 @@ export function atLeast(version: string, since: string): boolean {
 }
 
 /**
- * Whether a provider is a cloud endpoint: every kind but Ollama and LM Studio, and the OpenAI-compatible card only at a
- * public host, not at localhost, a private network address or a `.local` name.
+ * Whether a host name is the machine itself or an address on a local network: loopback, RFC 1918 private IPv4,
+ * link-local, carrier-grade NAT, unique-local and link-local IPv6, a single-label name, or `.local` / `.localhost`.
+ * The host name is what `URL.hostname` gives, with or without IPv6 brackets.
  */
-export function isCloudEndpoint(kind: ProviderKind, baseUrl?: string): boolean {
-  if (defaults.localKinds.includes(kind)) return false;
-  if (kind !== 'openai-compatible') return true;
-  let host: string;
-  try {
-    host = new URL(baseUrl ?? '').hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  } catch {
-    return false;
-  }
-  if (!host.includes('.') || host.endsWith('.local') || host.endsWith('.localhost')) return false;
-  const ip = host.split('.').map(Number);
-  if (ip.length === 4 && ip.every(n => Number.isInteger(n) && n >= 0 && n < 256)) {
-    const [a, b] = ip;
-    return !(
+export function isLocalHost(host: string): boolean {
+  const name = host
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '');
+  if (!name) return false;
+  if (name === '::1' || name === 'localhost' || name.endsWith('.localhost') || name.endsWith('.local')) return true;
+  if (!name.includes('.') && !name.includes(':')) return true;
+
+  const ipv4 = name.split('.').map(Number);
+  if (ipv4.length === 4 && ipv4.every(n => Number.isInteger(n) && n >= 0 && n < 256)) {
+    const [a, b] = ipv4;
+    return (
+      a === 0 ||
       a === 10 ||
       a === 127 ||
-      a === 0 ||
+      (a === 100 && b >= 64 && b <= 127) ||
       (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b < 32) ||
+      (a === 172 && b >= 16 && b <= 31) ||
       (a === 192 && b === 168)
     );
   }
-  return true;
+
+  if (name.includes(':')) {
+    const first = Number.parseInt(name.split(':', 1)[0] || '0', 16);
+    // fc00::/7 is unique-local; fe80::/10 is link-local.
+    return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80;
+  }
+  return false;
+}
+
+/**
+ * Whether a provider is a cloud endpoint: a vendor's own API when no server address is set, OpenRouter and Bedrock;
+ * a custom address is a cloud endpoint only at a public host, not at localhost, a private network address or a local
+ * name. Ollama, LM Studio and an unaddressed OpenAI-compatible card are local.
+ */
+export function isCloudEndpoint(kind: ProviderKind, baseUrl?: string): boolean {
+  if (defaults.localKinds.includes(kind)) return false;
+  if (!['anthropic', 'openai', 'gemini', 'openai-compatible'].includes(kind)) return true;
+  const text = baseUrl?.trim();
+  // A vendor card with no address is the vendor's cloud API; an empty OpenAI-compatible card has no server yet.
+  if (!text) return kind !== 'openai-compatible';
+  let host: string;
+  try {
+    const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(text);
+    host = new URL(hasScheme ? text : `https://${text}`).hostname;
+  } catch {
+    return false;
+  }
+  return !isLocalHost(host);
 }
 
 /**

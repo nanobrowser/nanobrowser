@@ -323,6 +323,9 @@ describe('helpers', () => {
     expect(vendorBaseUrl('openai', '172.20.1.7')).toBe('http://172.20.1.7/v1');
     expect(vendorBaseUrl('gemini', 'localhost:9000')).toBe('http://localhost:9000/v1beta');
     expect(vendorBaseUrl('openai', 'gw.local')).toBe('http://gw.local/v1');
+    expect(vendorBaseUrl('openai', 'gpu-box')).toBe('http://gpu-box/v1');
+    expect(vendorBaseUrl('openai', '[fd00::1]:8000')).toBe('http://[fd00::1]:8000/v1');
+    expect(vendorBaseUrl('openai', '169.254.1.2')).toBe('http://169.254.1.2/v1');
     expect(vendorBaseUrl('openai', 'gateway.example.com')).toBe('https://gateway.example.com/v1');
     expect(vendorBaseUrl('anthropic', '52.94.23.1')).toBe('https://52.94.23.1/v1');
     // A scheme is taken as typed.
@@ -340,7 +343,28 @@ describe('helpers', () => {
   });
 
   it('a vendor card whose text is not an address fails with a clear message', () => {
-    expect(() => vendorBaseUrl('openai', 'not an address!')).toThrow(/is not a valid address/);
+    for (const text of [
+      'not an address!',
+      'ftp://example.com',
+      '//example.com/v1',
+      'https://user:pass@example.com/v1',
+      'https://example.com/v1?key=value',
+      'https://example.com/v1#fragment',
+    ]) {
+      expect(() => vendorBaseUrl('openai', text)).toThrow(/is not a valid address/);
+    }
+  });
+
+  it('does not echo credentials or query text in a refused address', () => {
+    let message = '';
+    try {
+      vendorBaseUrl('openai', 'https://user:secret-token@example.com/v1?api_key=hidden');
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/is not a valid address/);
+    expect(message).not.toContain('secret-token');
+    expect(message).not.toContain('api_key=hidden');
   });
 
   it('a card is self-hosted only once an address is set, which decides the API the OpenAI card speaks', () => {

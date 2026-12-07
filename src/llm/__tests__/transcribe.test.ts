@@ -75,6 +75,24 @@ describe('voice models', () => {
     expect(body.generation_config.transcription_config.language_codes).toEqual(['cmn-Hans-CN']);
   });
 
+  it('send the recording to the custom server address on a vendor card', async () => {
+    const openai = fakeFetch({ text: 'hello' });
+    await transcribeAudio(
+      { kind: 'openai', modelName: 'gpt-transcribe', apiKey: 'k', baseUrl: '192.168.1.5:8080' },
+      WAV,
+      { fetch: openai.fetch },
+    );
+    expect(openai.requests[0].url).toBe('http://192.168.1.5:8080/v1/audio/transcriptions');
+
+    const gemini = fakeFetch({ steps: [] });
+    await transcribeAudio(
+      { kind: 'gemini', modelName: 'gemini-3.5-transcribe', apiKey: 'k', baseUrl: 'gw.internal' },
+      WAV,
+      { fetch: gemini.fetch },
+    );
+    expect(gemini.requests[0].url).toBe('https://gw.internal/v1beta/interactions');
+  });
+
   it('give an empty text when nothing was heard', async () => {
     const openai = fakeFetch({ text: '' });
     expect(
@@ -92,5 +110,9 @@ describe('voice models', () => {
     await expect(transcribeAudio({ kind: 'anthropic', modelName: 'x', apiKey: 'k' }, WAV)).rejects.toThrow(
       /no voice models/,
     );
+    // The kind is refused before its address is considered.
+    await expect(
+      transcribeAudio({ kind: 'anthropic', modelName: 'x', apiKey: 'k', baseUrl: 'not an address!' }, WAV),
+    ).rejects.toThrow(/no voice models/);
   });
 });

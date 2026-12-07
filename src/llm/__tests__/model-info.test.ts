@@ -169,6 +169,30 @@ describe('readModelInfo', () => {
     expect(init.headers['anthropic-dangerous-direct-browser-access']).toBe('true');
   });
 
+  it('reads Anthropic and Gemini model info at a custom server address', async () => {
+    const calls: Array<[string, RequestInit]> = [];
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push([url, init ?? {}]);
+      return Response.json({});
+    }) as unknown as typeof globalThis.fetch;
+    await readModelInfo({ kind: 'anthropic', modelName: 'claude-x', apiKey: 'a', baseUrl: '192.168.1.5:8080' }, fetch);
+    await readModelInfo({ kind: 'gemini', modelName: 'gemini-x', apiKey: 'g', baseUrl: 'gw.internal' }, fetch);
+    expect(calls.map(([url]) => url)).toEqual([
+      'http://192.168.1.5:8080/v1/models/claude-x',
+      'https://gw.internal/v1beta/models/gemini-x',
+    ]);
+    expect(new Headers(calls[0][1].headers).get('x-api-key')).toBe('a');
+    expect(new Headers(calls[1][1].headers).get('x-goog-api-key')).toBe('g');
+  });
+
+  it('returns null for a malformed custom address without a request', async () => {
+    const fetch = vi.fn() as unknown as typeof globalThis.fetch;
+    expect(
+      await readModelInfo({ kind: 'anthropic', modelName: 'claude-x', apiKey: 'k', baseUrl: 'not an address!' }, fetch),
+    ).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('finds the model in an OpenAI-compatible list by its id', async () => {
     const fetch = answer({
       data: [{ id: 'other' }, { id: 'kimi-k3', context_length: 1_048_576, supports_reasoning: true }],
