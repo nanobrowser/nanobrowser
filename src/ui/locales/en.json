@@ -44,6 +44,7 @@
   "models.endpoint": "Endpoint",
   "models.endpointVendor": "The provider's own API",
   "models.endpointSelfHosted": "My own system",
+  "models.selfHostedNoAddress": "No address yet: until one is typed, turns go to the provider's own API.",
   "models.getKey": "Get an API key",
   "models.bedrockKey": "A Bedrock API key. Calling an AWS Marketplace model can subscribe your account to it, even if the call fails.",
   "models.addModel": "Add a model",

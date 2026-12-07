@@ -619,7 +619,14 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
                     urlAtFocus.current = null;
                   }}
                 />
-                <span className="text-sm leading-relaxed text-nb-muted">{t('models.vendorAddressHint')}</span>
+                {provider.baseUrl?.trim() ? (
+                  <span className="text-sm leading-relaxed text-nb-muted">{t('models.vendorAddressHint')}</span>
+                ) : (
+                  // "My own system" with nothing typed: turns would still go to the vendor's API, so say so.
+                  <span className="text-sm leading-relaxed text-amber-700 dark:text-amber-300">
+                    {t('models.selfHostedNoAddress')}
+                  </span>
+                )}
               </>
             ) : null}
           </Line>
@@ -630,7 +637,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
               aria-label={provider.kind === 'bedrock' ? t('models.region') : t('models.baseUrl')}
               className="w-full sm:max-w-sm"
               value={provider.baseUrl ?? ''}
-              placeholder={info.baseUrl || 'http://localhost:8000/v1'}
+              placeholder={provider.kind === 'bedrock' ? 'us-east-1' : info.baseUrl || 'http://localhost:8000/v1'}
               onChange={e => {
                 const baseUrl = e.target.value;
                 void providersStorage.set(list => list.map(p => (p.id === provider.id ? withBaseUrl(p, baseUrl) : p)));

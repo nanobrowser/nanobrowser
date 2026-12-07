@@ -44,6 +44,7 @@
   "models.endpoint": "端點",
   "models.endpointVendor": "供應商自身的 API",
   "models.endpointSelfHosted": "我自己的系統",
+  "models.selfHostedNoAddress": "尚未填寫位址：在填寫之前，對話仍會發往供應商自身的 API。",
   "models.getKey": "取得 API 金鑰",
   "models.bedrockKey": "Bedrock API 金鑰。呼叫 AWS Marketplace 上的模型可能會讓帳戶訂閱該模型，即使呼叫失敗。",
   "models.addModel": "新增模型",
