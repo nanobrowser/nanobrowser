@@ -32,6 +32,23 @@ import { CheckIcon, ChevronIcon, CloseIcon, EyeIcon, EyeOffIcon, PlusIcon, Trash
 import { t } from '@src/ui/i18n';
 import type { MessageKey } from '@src/ui/i18n';
 
+/**
+ * The placeholder of a card's address field: Bedrock's field takes a region, the others the address their kind's API
+ * lives at, or a generic one when none is known. A unit test keeps Bedrock's from being lost again.
+ */
+export function baseUrlPlaceholder(kind: ProviderKind, baseUrl?: string): string {
+  if (kind === 'bedrock') return 'us-east-1';
+  return baseUrl || 'http://localhost:8000/v1';
+}
+
+/**
+ * Whether the card says "no address yet": "My own system" chosen with nothing typed still sends turns to the
+ * provider's own API, so the card says so until an address is entered.
+ */
+export function needsOwnAddressNotice(selfHosted: boolean, baseUrl?: string): boolean {
+  return selfHosted && !baseUrl?.trim();
+}
+
 /** A kind of provider. `keyUrl` is the page where the provider's console makes an API key, linked under its key field. */
 interface KindInfo {
   kind: ProviderKind;
@@ -619,13 +636,12 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
                     urlAtFocus.current = null;
                   }}
                 />
-                {provider.baseUrl?.trim() ? (
-                  <span className="text-sm leading-relaxed text-nb-muted">{t('models.vendorAddressHint')}</span>
-                ) : (
-                  // "My own system" with nothing typed: turns would still go to the vendor's API, so say so.
+                {needsOwnAddressNotice(selfHosted, provider.baseUrl) ? (
                   <span className="text-sm leading-relaxed text-amber-700 dark:text-amber-300">
                     {t('models.selfHostedNoAddress')}
                   </span>
+                ) : (
+                  <span className="text-sm leading-relaxed text-nb-muted">{t('models.vendorAddressHint')}</span>
                 )}
               </>
             ) : null}
@@ -637,7 +653,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
               aria-label={provider.kind === 'bedrock' ? t('models.region') : t('models.baseUrl')}
               className="w-full sm:max-w-sm"
               value={provider.baseUrl ?? ''}
-              placeholder={provider.kind === 'bedrock' ? 'us-east-1' : info.baseUrl || 'http://localhost:8000/v1'}
+              placeholder={baseUrlPlaceholder(provider.kind, info.baseUrl)}
               onChange={e => {
                 const baseUrl = e.target.value;
                 void providersStorage.set(list => list.map(p => (p.id === provider.id ? withBaseUrl(p, baseUrl) : p)));
