@@ -59,7 +59,7 @@ const EMPTY_KEYS: Record<string, string> = {};
  * Presets: cloud endpoints that speak chat completions, added as OpenAI-compatible providers but listed and named as
  * providers of their own.
  */
-const PRESETS: Array<{ id: string; label: string; baseUrl: string; keyUrl: string }> = [
+export const PRESETS: Array<{ id: string; label: string; baseUrl: string; keyUrl: string }> = [
   {
     id: 'xai',
     label: 'xAI Grok',
@@ -77,6 +77,12 @@ const PRESETS: Array<{ id: string; label: string; baseUrl: string; keyUrl: strin
     label: 'Mistral',
     baseUrl: 'https://api.mistral.ai/v1',
     keyUrl: 'https://admin.mistral.ai/organization/api-keys',
+  },
+  {
+    id: 'opendesign-go',
+    label: 'OpenDesign Go',
+    baseUrl: 'https://amr-link.open-design.ai/v1',
+    keyUrl: 'https://go.open-design.ai/',
   },
 ];
 
@@ -97,12 +103,12 @@ function kindInfo(kind: ProviderKind) {
 }
 
 /** Whether a provider needs a key: its kind does, or it is a preset, a cloud service that always does. */
-function needsKey(provider: ProviderConfig): boolean {
+export function needsKey(provider: ProviderConfig): boolean {
   return kindInfo(provider.kind).needsKey || PRESETS.some(p => p.baseUrl === provider.baseUrl);
 }
 
 /** The page where a provider's key is made: its kind's, or its preset's, found by its address. */
-function keyUrlOf(provider: ProviderConfig): string | undefined {
+export function keyUrlOf(provider: ProviderConfig): string | undefined {
   return kindInfo(provider.kind).keyUrl ?? PRESETS.find(p => p.baseUrl === provider.baseUrl)?.keyUrl;
 }
 
