@@ -67,6 +67,12 @@ import type { Sink } from './journal';
 import { livePair, ModelUnavailable, resolveModel } from './models';
 import { count, deleteKeepingChoices, noteActivity, observe, runEnded, runModel, runStarted } from './analytics';
 import { endOf } from './analytics-payload';
+import {
+  conversationScope,
+  lastGlobalConversation,
+  panelConversation,
+  rememberGlobalConversation,
+} from './panel-scope';
 
 export interface PanelConnection {
   tabId: number | null;
@@ -113,9 +119,21 @@ export class RunManager {
       changed: (conversationId, added, removed) => void this.#scopeChanged(conversationId, added, removed),
     });
     this.border = new PageBorder({
-      conversationOf: tabId => this.scope.conversationOf(tabId),
-      tabsOf: conversationId => this.scope.tabsOf(conversationId),
-      scopedTabs: () => this.scope.scopedTabs(),
+      // The pages a run acts on are the session's tabs as well as the conversation's: a global conversation holds no
+      // tab, and the tab its run works on is shared with the session only.
+      conversationOf: async tabId => this.#conversationOfSessionTab(tabId) ?? (await this.scope.conversationOf(tabId)),
+      tabsOf: async conversationId => [
+        ...new Set([
+          ...(await this.scope.tabsOf(conversationId)),
+          ...(this.#sessions.get(conversationId)?.tabIds() ?? []),
+        ]),
+      ],
+      scopedTabs: async () => [
+        ...new Set([
+          ...(await this.scope.scopedTabs()),
+          ...[...this.#sessions.values()].flatMap(session => session.tabIds()),
+        ]),
+      ],
       enabled: async () => ((await settingsStorage.get()) ?? DEFAULT_SETTINGS).pageBorder,
       inject: injectBorder,
     });
@@ -155,17 +173,34 @@ export class RunManager {
       for (const tabId of removed) if (session.hasTab(tabId)) await session.unshareTab(tabId).catch(() => undefined);
     }
     this.emit(conversationId, { type: 'tabs', tabs: await this.scope.scopeTabs(conversationId) });
-    // A tab that joined, by @ or by a drag, brings its open panel along: the panel shows the tab's conversation,
-    // whichever it showed before.
+    // A tab that joined, by @ or by a drag, brings its open panel along in tab mode: the panel shows the tab's
+    // conversation, whichever it showed before. A global panel is not tied to a tab.
+    if ((await conversationScope()) !== 'tab') return;
     for (const connection of this.connections) {
       if (connection.tabId !== null && added.includes(connection.tabId) && connection.conversationId !== conversationId)
         await this.#subscribe(connection, connection.tabId, conversationId);
     }
   }
 
-  /** A panel of the conversation is open and the user is on one of its tabs. */
+  /**
+   * A panel of the conversation is open and the user is looking at it: on one of the conversation's tabs in tab mode,
+   * or anywhere while a global panel shows it.
+   */
   async #inView(conversationId: string): Promise<boolean> {
-    return this.journal.hasSubscribers(conversationId) && (await this.scope.watching(conversationId));
+    if (!this.journal.hasSubscribers(conversationId)) return false;
+    if ((await conversationScope()) === 'global') return true;
+    return this.scope.watching(conversationId);
+  }
+
+  /** The tab the user is looking at, which a global conversation's run works on. */
+  async #activeTabId(): Promise<number | null> {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
+    return tab?.id ?? null;
+  }
+
+  /** The tab a notification opens: the conversation's first, or, for a global conversation, the tab in view. */
+  async #tabForNotice(conversationId: string): Promise<number | undefined> {
+    return (await this.scope.tabsOf(conversationId))[0] ?? (await this.#activeTabId()) ?? undefined;
   }
 
   #queueWrites: Promise<void> = Promise.resolve();
@@ -233,7 +268,7 @@ export class RunManager {
       // Out of view, the user hears about it.
       const prompt = this.broker.promptsOf(conversationId).at(-1);
       if (open && prompt && !(await this.#inView(conversationId))) {
-        await notifyNeeds(prompt, (await this.scope.tabsOf(conversationId))[0]);
+        await notifyNeeds(prompt, await this.#tabForNotice(conversationId));
       }
     }
   }
@@ -291,6 +326,12 @@ export class RunManager {
     for (const tabId of await this.scope.tabsOf(conversationId)) {
       // A tab on a blocked site stays out; the run says so through the layer's refusals.
       await session.share(tabId).catch(() => undefined);
+    }
+    // A global conversation is not tied to a tab: the run takes the tab the user is looking at, without binding it to
+    // the conversation. It is shared last, so it is the session's active tab and the tab the run acts on first.
+    if ((await conversationScope()) === 'global') {
+      const active = await this.#activeTabId();
+      if (active !== null) await session.share(active).catch(() => undefined);
     }
     return session;
   }
@@ -538,6 +579,11 @@ export class RunManager {
       case 'retry':
         return this.#rebranch(connection, command.conversationId, 'retry');
       case 'new-chat': {
+        // A global panel starts a conversation that belongs to no tab: the tab keeps whatever conversation it had.
+        if ((await conversationScope()) === 'global') {
+          await rememberGlobalConversation(null);
+          return this.#subscribe(connection, command.tabId, null);
+        }
         // The panel asks first when its own conversation works; a panel that shows another one, opened from Recent
         // tasks, cannot know, so the worker refuses while the tab's conversation works in it.
         const owner = await this.scope.conversationOf(command.tabId);
@@ -579,6 +625,10 @@ export class RunManager {
         await this.scope.remove(command.conversationId, command.tabId);
         return;
       case 'open': {
+        // A global panel shows any conversation in place and remembers it for the next panel that opens.
+        if ((await conversationScope()) === 'global') {
+          return this.#subscribe(connection, command.tabId, command.conversationId);
+        }
         // A conversation with tabs of its own is shown there: the panel brings its first tab to the front, and a panel
         // on that tab that shows another conversation goes back to it. This panel stays as it is.
         const own = await this.scope.tabsOf(command.conversationId);
@@ -616,6 +666,8 @@ export class RunManager {
    * while that conversation works in it, or when it is on a blocked site. Returns whether the command may go on.
    */
   async #takeUp(connection: PanelConnection, conversationId: string): Promise<boolean> {
+    // A global conversation holds no tab, so there is nothing to move it into.
+    if ((await conversationScope()) === 'global') return true;
     const tabId = connection.tabId;
     if (tabId === null || connection.conversationId !== conversationId) return true;
     const owner = await this.scope.conversationOf(tabId);
@@ -643,8 +695,14 @@ export class RunManager {
     sinceSeq?: number,
   ): Promise<void> {
     connection.tabId = tabId;
-    const conversationId =
-      requested !== undefined && requested !== null ? requested : await this.scope.conversationOf(tabId);
+    const scope = await conversationScope();
+    // A global panel shows the conversation it showed last, whatever tab it opens on; a tab panel shows its tab's.
+    const conversationId = panelConversation(
+      scope,
+      requested,
+      scope === 'global' ? await lastGlobalConversation() : null,
+      await this.scope.conversationOf(tabId),
+    );
     connection.unsubscribe?.();
     connection.unsubscribe = undefined;
     connection.conversationId = conversationId;
@@ -659,9 +717,11 @@ export class RunManager {
         queue: [],
         prompts: [],
       });
-      this.#deliverSelections(connection, tabId);
+      await this.#deliverSelections(connection, tabId);
       return;
     }
+    // The global panel's conversation is remembered, so a panel that opens later, here or in another window, shows it.
+    if (scope === 'global') await rememberGlobalConversation(conversationId);
     await this.journal.ready(conversationId);
     // A later subscribe of the same panel, made while this one waited, has the last word.
     if (connection.conversationId !== conversationId) return;
@@ -683,7 +743,7 @@ export class RunManager {
       type: 'tabs',
       tabs: await this.scope.scopeTabs(conversationId),
     });
-    this.#deliverSelections(connection, tabId);
+    await this.#deliverSelections(connection, tabId);
     this.#handBack(conversationId, connection);
   }
 
@@ -764,6 +824,9 @@ export class RunManager {
     await this.scope.release(conversationId, closeAgentTabs);
     await deleteConversation(conversationId);
     await removeLive(conversationId);
+    // A global panel that showed it opens on an empty chat, not on a conversation that is gone.
+    if ((await conversationScope()) === 'global' && (await lastGlobalConversation()) === conversationId)
+      await rememberGlobalConversation(null);
     for (const connection of showing) {
       if (connection.tabId !== null) await this.#subscribe(connection, connection.tabId, null);
     }
@@ -801,6 +864,10 @@ export class RunManager {
   async #send(connection: PanelConnection, command: Extract<PanelCommand, { type: 'send' }>): Promise<void> {
     const text = command.text.trim();
     if (!text && !command.attachments.length && !command.context.some(c => c.kind === 'selection')) return;
+    // A global conversation has no tab of its own: the run works on the tab the user is looking at now, which may not
+    // be the tab the panel opened on.
+    const global = (await conversationScope()) === 'global';
+    const tabId = global ? ((await this.#activeTabId()) ?? command.tabId) : command.tabId;
     // A shortcut's start page is a web address on a site the user has not blocked.
     const startUrl = command.startUrl;
     if (startUrl) {
@@ -816,19 +883,19 @@ export class RunManager {
       if (conversation && !(await this.#takeUp(connection, conversation.id))) return;
     }
     if (!conversation) {
-      conversation = await createConversation({ mode: command.mode, tabs: [command.tabId] });
+      // A global conversation holds no tab: the run takes the active one when it starts.
+      conversation = await createConversation({ mode: command.mode, tabs: global ? [] : [tabId] });
       // The live pair is written before the conversation's state is published.
       if (command.model) await setLive(conversation.id, { model: command.model, reasoning: command.reasoning });
-      await this.#subscribe(connection, command.tabId, conversation.id);
-      await this.scope.add(conversation.id, command.tabId, 'start', { move: true });
+      await this.#subscribe(connection, tabId, conversation.id);
+      if (!global) await this.scope.add(conversation.id, tabId, 'start', { move: true });
     }
     const conversationId = conversation.id;
     // Every send writes the live pair it carries; a run started now uses it, a run going on keeps its own (5.2).
     if (command.model) await this.#writeLive(conversationId, { model: command.model, reasoning: command.reasoning });
     // Tabs picked with @ before the first message join now.
     for (const c of command.context) {
-      if (c.kind === 'tab' && c.tabId !== command.tabId)
-        await this.#shareTab(connection, conversationId, c.tabId, 'user');
+      if (c.kind === 'tab' && c.tabId !== tabId) await this.#shareTab(connection, conversationId, c.tabId, 'user');
     }
     if (this.#runs.has(conversationId)) {
       // A message sent while the agent works joins the queue.
@@ -875,7 +942,7 @@ export class RunManager {
     });
     // What happened to the files is said after the message they came with.
     for (const warning of warnings) await this.#notice(conversationId, warning, 'warn');
-    if (startUrl) await openStartPage(command.tabId, startUrl);
+    if (startUrl) await openStartPage(tabId, startUrl);
     // The run takes the pair this message carried, whatever was chosen since.
     this.#launch(
       conversationId,
@@ -974,17 +1041,25 @@ export class RunManager {
     this.#launch(conversationId);
   }
 
-  #deliverSelections(connection: PanelConnection, tabId: number): void {
-    const selections = this.#selections.get(tabId);
-    if (!selections?.length) return;
-    this.#selections.delete(tabId);
-    for (const s of selections)
-      this.journal.direct(connection.conversationId, connection.sink, { type: 'selection', ...s });
+  async #deliverSelections(connection: PanelConnection, tabId: number): Promise<void> {
+    // A global panel is not tied to a tab, so it gets a selection made on any tab.
+    const keys = (await conversationScope()) === 'global' ? [...this.#selections.keys()] : [tabId];
+    for (const key of keys) {
+      const selections = this.#selections.get(key);
+      if (!selections?.length) continue;
+      this.#selections.delete(key);
+      for (const s of selections)
+        this.journal.direct(connection.conversationId, connection.sink, { type: 'selection', ...s });
+    }
   }
 
-  /** "Ask Nanobrowser about this": the selection becomes a quote chip in the tab's panel. */
-  addSelection(tabId: number, selection: { text: string; url: string; title: string }): void {
-    const open = [...this.connections].filter(c => c.tabId === tabId);
+  /**
+   * "Ask Nanobrowser about this": the selection becomes a quote chip in the tab's panel, or in a global panel wherever
+   * it was made. Kept for a panel that is not open yet.
+   */
+  async addSelection(tabId: number, selection: { text: string; url: string; title: string }): Promise<void> {
+    const global = (await conversationScope()) === 'global';
+    const open = [...this.connections].filter(c => global || c.tabId === tabId);
     if (!open.length) {
       this.#selections.set(tabId, [...(this.#selections.get(tabId) ?? []), selection]);
       return;
@@ -1076,7 +1151,9 @@ export class RunManager {
    * that ends with the capture. It becomes an image attachment for the next message. A tab a working run holds is not
    * captured.
    */
-  async #screenshotTab(connection: PanelConnection, tabId: number, conversationId: string | null): Promise<void> {
+  async #screenshotTab(connection: PanelConnection, panelTabId: number, conversationId: string | null): Promise<void> {
+    // A global panel is not tied to a tab: its screenshot is of the tab the user is looking at now.
+    const tabId = (await conversationScope()) === 'global' ? ((await this.#activeTabId()) ?? panelTabId) : panelTabId;
     const say = (message: string) => this.journal.direct(conversationId, connection.sink, { type: 'error', message });
     const owner = await this.scope.conversationOf(tabId);
     if ((owner && this.#runs.has(owner)) || (conversationId && this.#runs.has(conversationId))) {
@@ -1299,6 +1376,9 @@ export class RunManager {
         this.#modes.set(conversationId, conversation.mode);
         const session = await this.#openSession(conversationId);
         record.tabs = session.tabIds();
+        // The session's tabs joined after the run's status was set, so the border goes on them now: in global mode the
+        // tab the run works on is in the session and not bound to the conversation.
+        void this.border.tabsChanged(session.tabIds(), []);
         const tools = toolsForRun({ vision: model.profile.vision });
         const loop = new AgentLoop({
           conversationId,
@@ -1343,7 +1423,7 @@ export class RunManager {
         }
         await this.#setStatus(record, end.status, end.reason);
         if (end.status !== 'stopped' && !(await this.#inView(conversationId))) {
-          await notifyFinished(conversationId, end.outcome === 'success', (await this.scope.tabsOf(conversationId))[0]);
+          await notifyFinished(conversationId, end.outcome === 'success', await this.#tabForNotice(conversationId));
         }
       } catch (error) {
         const message = error instanceof ModelUnavailable ? error.message : `The run failed: ${String(error)}`;
