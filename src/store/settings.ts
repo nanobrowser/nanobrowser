@@ -10,6 +10,8 @@ import type { LivePair, ModelRef, PermissionMode } from './types';
 
 export type UiLanguage = 'auto' | 'en' | 'zh_CN' | 'zh_TW';
 export type Theme = 'system' | 'light' | 'dark';
+/** One conversation for every tab, or one conversation per tab. */
+export type ConversationScope = 'global' | 'tab';
 
 export interface Settings {
   defaultMode: PermissionMode;
@@ -38,6 +40,12 @@ export interface Settings {
   analyticsStats: boolean;
   /** A glowing border on the pages a working run acts on. */
   pageBorder: boolean;
+  /**
+   * The side panel's conversation: one shared by every tab (`global`), or one per tab. A global panel is one document
+   * per window, so it stays open and keeps its conversation and run while the user switches tabs. The unattended checks
+   * keep a panel per tab, so they test the tab rules they were written for.
+   */
+  conversationScope: ConversationScope;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -57,6 +65,7 @@ export const DEFAULT_SETTINGS: Settings = {
   analyticsPing: true,
   analyticsStats: true,
   pageBorder: true,
+  conversationScope: import.meta.env.WXT_AUTORUN_URL ? 'tab' : 'global',
 };
 
 /** Stored settings over the defaults, so a field added later has its default. */

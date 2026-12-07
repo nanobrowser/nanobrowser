@@ -11,6 +11,7 @@ import './panel-history';
 import './panel-cards';
 import './panel-tabs';
 import './panel-run';
+import './panel-global';
 import './page-border';
 import './restart-restore';
 import './panel-runs';

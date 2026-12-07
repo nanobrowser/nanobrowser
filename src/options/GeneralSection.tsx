@@ -2,7 +2,7 @@
 // border, and the keyboard shortcut that opens the panel.
 import { useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS, settingsStorage } from '@src/store/settings';
-import type { Theme, UiLanguage } from '@src/store/settings';
+import type { ConversationScope, Theme, UiLanguage } from '@src/store/settings';
 import { AutoNotice } from '@src/ui/auto-notice';
 import { Button, Input, Select, Switch } from '@src/ui/components';
 import { useStorage } from '@src/ui/hooks';
@@ -73,6 +73,26 @@ function ModeSelect() {
   );
 }
 
+/** One conversation for every tab, or one per tab: the side panel's scope. */
+function PanelScopeRow() {
+  const settings = useStorage(settingsStorage, DEFAULT_SETTINGS);
+  return (
+    <SettingsCard title={t('general.sidePanel')} description={t('general.sidePanelHint')}>
+      <SettingsRow label={t('general.conversationScope')} description={t('general.conversationScopeHint')}>
+        <Select
+          aria-label={t('general.conversationScope')}
+          value={settings.conversationScope}
+          onChange={e =>
+            void settingsStorage.set(s => ({ ...s, conversationScope: e.target.value as ConversationScope }))
+          }>
+          <option value="global">{t('general.scopeGlobal')}</option>
+          <option value="tab">{t('general.scopeTab')}</option>
+        </Select>
+      </SettingsRow>
+    </SettingsCard>
+  );
+}
+
 /** The interface language, the browser's by default. */
 export function UiLanguageRow() {
   const settings = useStorage(settingsStorage, DEFAULT_SETTINGS);
@@ -115,6 +135,7 @@ export function GeneralSection() {
           />
         </SettingsRow>
       </SettingsCard>
+      <PanelScopeRow />
       <SettingsCard title={t('general.language')} className="flex flex-col gap-6">
         <UiLanguageRow />
         <SettingsRow label={t('language.response')} description={t('language.responseHint')}>
