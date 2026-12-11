@@ -11,6 +11,7 @@ export const PROVIDER_KINDS: readonly ProviderKind[] = [
   'anthropic',
   'openai',
   'gemini',
+  'vertex',
   'openai-compatible',
   'ollama',
   'lmstudio',
