@@ -163,10 +163,11 @@ export async function saveShortcut(s: Shortcut & { id?: string; pinned?: boolean
 
 export async function setPinned(id: string, pinned: boolean): Promise<void> {
   const database = await db();
-  const stored = await database.get('shortcuts', id);
-  if (!stored) return;
-  await database.put('shortcuts', { ...stored, pinned, updatedAt: new Date().toISOString() });
-  notify();
+  const tx = database.transaction('shortcuts', 'readwrite');
+  const stored = await tx.store.get(id);
+  if (stored) await tx.store.put({ ...stored, pinned, updatedAt: new Date().toISOString() });
+  await tx.done;
+  if (stored) notify();
 }
 
 export async function deleteShortcut(id: string): Promise<void> {
