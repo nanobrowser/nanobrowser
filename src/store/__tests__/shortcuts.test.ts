@@ -117,6 +117,12 @@ describe('checks', () => {
 });
 
 describe('the store', () => {
+  it('does not restore a shortcut deleted while it is being pinned', async () => {
+    const id = await saveShortcut({ name: 'summary', description: '', text: 'Summarise this page.' });
+    await Promise.all([setPinned(id, true), deleteShortcut(id)]);
+    expect(await listShortcuts()).toEqual([]);
+  });
+
   it('lists pinned shortcuts first, then by name', async () => {
     const a = await saveShortcut({ name: 'alpha', description: '', text: 'a' });
     await saveShortcut({ name: 'beta', description: '', text: 'b' });
