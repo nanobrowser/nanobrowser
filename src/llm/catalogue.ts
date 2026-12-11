@@ -128,7 +128,7 @@ export const rows: CatalogueRow[] = [
   { id: 'gpt-4-1', match: /^gpt-4\.1/, ...cloud(1_047_576), reasoning: 'none', checked: D, source: 'https://developers.openai.com/api/docs/models/gpt-4.1' },
   { id: 'gpt-4o', match: /^gpt-4o/, ...cloud(128_000), reasoning: 'none', checked: D, source: 'https://developers.openai.com/api/docs/models/gpt-4o' },
   { id: 'gpt-old', match: /^gpt-(3\.5|4)(-turbo|-\d{4})?(-|$)/, ...cloud(128_000, false), reasoning: 'none', checked: D, source: 'https://developers.openai.com/api/docs/models (GPT-3.5 and GPT-4 do not reason)' },
-  { id: 'gpt-oss-cloud', match: /^gpt-oss/, kinds: ['openai', 'openrouter', 'openai-compatible'], ...cloud(131_072, false), reasoning: 'optional', checked: D, source: 'https://openrouter.ai/api/v1/models (gpt-oss: text in, reasoning effort low to high)' },
+  { id: 'gpt-oss-cloud', match: /^gpt-oss/, kinds: ['openai', 'openrouter', 'openai-compatible', 'vertex'], ...cloud(131_072, false), reasoning: 'optional', checked: D, source: 'https://openrouter.ai/api/v1/models (gpt-oss: text in, reasoning effort low to high)' },
   { id: 'o-series', match: range('oV(?:-(?:mini|pro))?'), since: '3', ...cloud(200_000), reasoning: 'always', checked: D, source: 'https://developers.openai.com/api/docs/models/o3' },
   { id: 'gpt-5-4-pro', match: range('gpt-V-pro'), since: '5.4', ...cloud(1_050_000), reasoning: 'always', wire: { low: 'medium' }, checked: D, source: 'https://developers.openai.com/api/docs/models/gpt-5.4-pro; https://developers.openai.com/api/docs/models/gpt-5.5-pro' },
   { id: 'gpt-5-2-pro', match: range('gpt-V-pro'), since: '5.2', ...cloud(400_000), reasoning: 'always', wire: { low: 'medium' }, checked: D, source: 'https://developers.openai.com/api/docs/models/gpt-5.2-pro' },
@@ -144,6 +144,7 @@ export const rows: CatalogueRow[] = [
   { id: 'gemini-flash-latest', match: /^gemini-flash-latest$/, ...cloud(1_048_576), reasoning: 'always', checked: D, source: 'https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash (an alias of 3.8 Flash; minimal refused)' },
   { id: 'gemini-flash-lite-latest', match: /^gemini-flash-lite-latest$/, ...cloud(1_048_576), reasoning: 'optional', checked: D, source: 'https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite (an alias of 3.5 Flash-Lite)' },
   { id: 'gemini-old', match: /^gemini-(1\.5|2\.0)/, ...cloud(1_048_576), reasoning: 'none', checked: D, source: 'https://ai.google.dev/gemini-api/docs/models' },
+  { id: 'gemini-4', match: /^gemini-4-(?:hydrogen|neon|argon|carbon)(?:-|$)/, ...cloud(1_048_576), reasoning: 'always', checked: D, source: 'https://cloud.google.com/vertex-ai/generative-ai/docs/models' },
   { id: 'gemini-3-pro', match: range('gemini-V-pro(?:-preview)?(?:-customtools)?'), since: '3.1', ...cloud(1_048_576), reasoning: 'always', checked: D, source: 'https://ai.google.dev/gemini-api/docs/models/gemini-3.1-pro-preview; https://ai.google.dev/gemini-api/docs/thinking' },
   { id: 'gemini-flash-3-7-plus', match: range('gemini-V-flash'), since: '3.7', ...cloud(1_048_576), reasoning: 'always', checked: D, source: 'https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash; https://ai.google.dev/gemini-api/docs/thinking (minimal refused by the API)' },
   { id: 'gemini-3', match: range('gemini-V-flash(?:-lite)?'), since: '3', ...cloud(1_048_576), reasoning: 'optional', checked: D, source: 'https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite; https://ai.google.dev/gemini-api/docs/thinking' },
@@ -219,7 +220,7 @@ export function cleanName(modelName: string): string {
   let name = bareName(modelName).replace(/:[a-z-]+$/i, '');
   for (let before = ''; before !== name;) {
     before = name;
-    name = name.replace(/-(\d{8}|\d{4}-\d{2}-\d{2})$/, '').replace(/-(preview|latest|exp)$/i, '');
+    name = name.replace(/[-@](\d{8}|\d{4}-\d{2}-\d{2})$/, '').replace(/-(preview|latest|exp)$/i, '');
   }
   return name;
 }

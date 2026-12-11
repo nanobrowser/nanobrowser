@@ -14,7 +14,7 @@ import { useStorage } from '@src/ui/hooks';
 import { setLanguage, t, useLanguage } from '@src/ui/i18n';
 import type { MessageKey } from '@src/ui/i18n';
 import { applyTheme } from '@src/ui/theme';
-import { KeyInput, KeyLink, KINDS, ListedCount, OriginFix } from './ProvidersSection';
+import { JsonCredentialsUpload, KeyInput, KeyLink, KINDS, ListedCount, OriginFix } from './ProvidersSection';
 import { SettingsCard, SettingsRow } from './SettingsCard';
 import { BrowserFeaturesRow } from './BrowserFeaturesCard';
 import { listProblem, testModel } from './model-test';
@@ -192,7 +192,7 @@ function ModelStep() {
 
 const LOCAL: ProviderKind[] = ['ollama', 'lmstudio'];
 // The cloud providers in the welcome page's order, OpenAI first.
-const CLOUD: ProviderKind[] = ['openai', 'anthropic', 'gemini', 'openrouter'];
+const CLOUD: ProviderKind[] = ['openai', 'anthropic', 'gemini', 'vertex', 'openrouter'];
 
 /** Connect to a server or a provider, pick a model, test its tool calling and make it the default. */
 function ModelSetup({ local }: { local: boolean }) {
@@ -208,14 +208,14 @@ function ModelSetup({ local }: { local: boolean }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ originRefused: boolean; message: string } | null>(null);
   const [result, setResult] = useState<{ model: string; toolCalling: boolean; window?: number } | null>(null);
-  const base = local ? baseUrl.trim() : undefined;
+  const base = local || kind === 'vertex' ? baseUrl.trim() || undefined : undefined;
 
-  const connect = async () => {
+  const connect = async (keyOverride?: string) => {
     setBusy(true);
     setProblem(null);
     setResult(null);
     try {
-      const list = await listModels({ kind, apiKey, baseUrl: base });
+      const list = await listModels({ kind, apiKey: keyOverride ?? apiKey, baseUrl: base });
       setFound(list);
       // When every model is hidden, the list shows them all rather than look empty.
       setShowAll(!list.models.length);
@@ -308,12 +308,37 @@ function ModelSetup({ local }: { local: boolean }) {
           />
         </SettingsRow>
       ) : (
-        <SettingsRow label={t('models.apiKey')}>
-          <div className="flex flex-col gap-2">
-            <KeyInput label={t('models.apiKey')} className="w-72 max-w-full" value={apiKey} onChange={setApiKey} />
-            {info.keyUrl ? <KeyLink href={info.keyUrl} /> : null}
-          </div>
-        </SettingsRow>
+        <>
+          <SettingsRow label={t('models.apiKey')}>
+            <div className="flex flex-col gap-2">
+              <KeyInput label={t('models.apiKey')} className="w-72 max-w-full" value={apiKey} onChange={setApiKey} />
+              {kind === 'vertex' ? (
+                <>
+                  <JsonCredentialsUpload
+                    onLoad={json => {
+                      setApiKey(json);
+                      void connect(json);
+                    }}
+                    onError={message => setProblem({ originRefused: false, message })}
+                  />
+                  <span className="text-sm text-nb-muted">{t('models.vertexKey')}</span>
+                </>
+              ) : null}
+              {info.keyUrl ? <KeyLink href={info.keyUrl} /> : null}
+            </div>
+          </SettingsRow>
+          {kind === 'vertex' ? (
+            <SettingsRow label={t('models.location')}>
+              <Input
+                aria-label={t('models.location')}
+                className="w-72 max-w-full"
+                placeholder="global"
+                value={baseUrl}
+                onChange={e => setBaseUrl(e.target.value)}
+              />
+            </SettingsRow>
+          ) : null}
+        </>
       )}
       <Button
         className="self-end"
