@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  anthropicBaseUrl,
   bedrockProblem,
   bedrockRegion,
   createModel,
@@ -59,6 +60,18 @@ describe('providers', () => {
     expect(r.body.stream).toBe(true);
     expect((r.body.tools as Array<{ name: string }>).map(t => t.name)).toEqual(['done']);
     expect(r.body.max_tokens).toBe(1000);
+  });
+
+  it('Anthropic: a card with an address of its own sends there, with the same headers', async () => {
+    const r = await capture({
+      kind: 'anthropic',
+      modelName: 'claude-sonnet-5-5',
+      apiKey: 'k',
+      baseUrl: 'https://proxy.example/anthropic/',
+    });
+    expect(r.url).toBe('https://proxy.example/anthropic/v1/messages');
+    expect(r.headers.get('x-api-key')).toBe('k');
+    expect(r.headers.get('anthropic-dangerous-direct-browser-access')).toBe('true');
   });
 
   it('Gemini: streamGenerateContent with the key header', async () => {
@@ -262,6 +275,14 @@ describe('helpers', () => {
     expect(openAICompatibleBaseUrl('ollama')).toBe('http://localhost:11434/v1');
     expect(openAICompatibleBaseUrl('ollama', 'http://box:11434/')).toBe('http://box:11434/v1');
     expect(openAICompatibleBaseUrl('lmstudio', 'http://localhost:1234/v1')).toBe('http://localhost:1234/v1');
+  });
+
+  it("builds an Anthropic card's API root, with or without /v1 typed", () => {
+    expect(anthropicBaseUrl()).toBeUndefined();
+    expect(anthropicBaseUrl('  ')).toBeUndefined();
+    expect(anthropicBaseUrl('https://proxy.example')).toBe('https://proxy.example/v1');
+    expect(anthropicBaseUrl(' https://proxy.example/anthropic/ ')).toBe('https://proxy.example/anthropic/v1');
+    expect(anthropicBaseUrl('https://proxy.example/v1/')).toBe('https://proxy.example/v1');
   });
 
   it('reads a Bedrock region and splits an access key from a bearer key', () => {
