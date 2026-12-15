@@ -604,6 +604,14 @@ describe('listModels over the recorded lists', () => {
     expect(await list('anthropic', body)).toEqual({ models: ['claude-new'], hidden: ['claude-old'] });
   });
 
+  it("Anthropic: lists from the card's own address when it has one", async () => {
+    const fetch = vi.fn(async () => Response.json({ data: [] })) as unknown as typeof globalThis.fetch;
+    await listModels({ kind: 'anthropic', apiKey: 'k', baseUrl: 'https://proxy.example/anthropic' }, fetch);
+    const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(url).toBe('https://proxy.example/anthropic/v1/models?limit=100');
+    expect(init.headers['x-api-key']).toBe('k');
+  });
+
   it('Gemini: hides what cannot generate content and the image, speech, music and video models', async () => {
     const { models, hidden } = await list('gemini');
     expect([models.length, hidden.length]).toEqual([23, 39]);

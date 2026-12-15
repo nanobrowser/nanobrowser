@@ -2,6 +2,8 @@
 // worker command.
 import { AwsClient } from 'aws4fetch';
 import {
+  ANTHROPIC_API,
+  anthropicBaseUrl,
   CHAT_COMPLETIONS_KINDS,
   bedrockEndpoint,
   bedrockProblem,
@@ -330,7 +332,7 @@ export async function listModels(
   let entries: Array<[string, ListEntry]>;
   switch (spec.kind) {
     case 'anthropic': {
-      const body = await get(`${spec.baseUrl || 'https://api.anthropic.com/v1'}/models?limit=100`, {
+      const body = await get(`${anthropicBaseUrl(spec.baseUrl) ?? ANTHROPIC_API}/models?limit=100`, {
         'x-api-key': spec.apiKey ?? '',
         'anthropic-version': '2023-06-01',
         'anthropic-dangerous-direct-browser-access': 'true',
