@@ -45,6 +45,7 @@
   "models.addModel": "Add a model",
   "models.addHint": "Click Add to save this model.",
   "models.modelNamePlaceholder": "Model name",
+  "models.pickListed": "Pick a listed model",
   "models.fetchModels": "List models",
   "models.listed": "{count} models listed",
   "models.listedOf": "{count} of {total} models listed",
