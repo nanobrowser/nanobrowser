@@ -6,6 +6,8 @@ const providers: ProviderConfig[] = [
   { id: 'o', kind: 'openai', name: 'OpenAI', models: [] },
   { id: 'g', kind: 'gemini', name: 'Gemini', models: [] },
   { id: 'a', kind: 'anthropic', name: 'Anthropic', models: [] },
+  { id: 'c', kind: 'openai-compatible', name: 'Codex', baseUrl: 'http://127.0.0.1:18082/v1', models: [] },
+  { id: 'b', kind: 'openai-compatible', name: 'Local', models: [] },
 ];
 const keys = { o: 'sk-test', g: 'gm-test', a: 'ak-test' };
 
@@ -20,6 +22,12 @@ describe('voice input', () => {
     expect(voiceSetup({ voiceModel: { providerId: 'g', model: 'gemini-3.5-transcribe' } }, providers, keys)?.kind).toBe(
       'gemini',
     );
+    expect(voiceSetup({ voiceModel: { providerId: 'c', model: 'cx/transcribe' } }, providers, keys)).toEqual({
+      kind: 'openai-compatible',
+      modelName: 'cx/transcribe',
+      apiKey: '',
+      baseUrl: 'http://127.0.0.1:18082/v1',
+    });
   });
 
   it('has no voice model when none is chosen, the provider or key is gone, or the kind has none', () => {
@@ -27,6 +35,7 @@ describe('voice input', () => {
     expect(voiceSetup({ voiceModel: { providerId: 'x', model: 'gpt-transcribe' } }, providers, keys)).toBeNull();
     expect(voiceSetup({ voiceModel: { providerId: 'o', model: 'gpt-transcribe' } }, providers, { o: ' ' })).toBeNull();
     expect(voiceSetup({ voiceModel: { providerId: 'a', model: 'gpt-transcribe' } }, providers, keys)).toBeNull();
+    expect(voiceSetup({ voiceModel: { providerId: 'b', model: 'cx/transcribe' } }, providers, keys)).toBeNull();
   });
 
   it('lets the model detect the language unless one is chosen', () => {
