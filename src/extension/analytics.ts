@@ -126,11 +126,11 @@ export async function recordInstall(now = new Date()): Promise<void> {
 export async function deleteKeepingChoices(remove: () => Promise<void>): Promise<void> {
   await analyticsReady();
   await serial(async () => {
-    const { analyticsPing, analyticsStats } = await settings();
+    const { analyticsPing, analyticsStats, syncSettings } = await settings();
     await remove();
     await local.remove(ANALYTICS_KEYS);
     // Written whole: the settings store's cache may still hold what was just deleted.
-    await local.set({ 'nb.settings': { ...DEFAULT_SETTINGS, analyticsPing, analyticsStats } });
+    await local.set({ 'nb.settings': { ...DEFAULT_SETTINGS, analyticsPing, analyticsStats, syncSettings } });
     const state: AnalyticsState = { installWeek: 'unknown' };
     await local.set({ [ANALYTICS_KEY]: state });
   });

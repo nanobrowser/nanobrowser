@@ -15,6 +15,12 @@ Nanobrowser is licensed under the Apache License 2.0. All source code is public 
 - Your logins and cookies never leave your browser through Nanobrowser.
 - The values of password, payment-card and one-time-code fields are hidden from the AI model.
 
+## Settings sync
+
+Settings sync is on by default. It uses Chrome's own extension sync storage, not a Nanobrowser server. While it is on, your settings, model providers, API keys and site rules are kept in that storage, and Chrome Sync copies them to every Chrome profile you sign in to when Chrome Sync is on. Google stores that copy under your Google Account. Your conversations, attachments and saved shortcuts are not synced.
+
+You can turn settings sync off in Settings → Data → **Chrome Sync**. Turning it off deletes the synced copy; what stays in each browser stays there. Turning it off in one profile turns it off in the other profiles when Chrome Sync delivers that change.
+
 ## What is sent to the Nanobrowser team
 
 Nanobrowser sends its developers only the small amounts of data below. Nothing sent has an ID. The daily count cannot be linked from one day to another, and the usage counts name no one. It never includes your pages, the sites you visit, your messages, your files, your keys or your settings' text.
@@ -38,7 +44,7 @@ How these providers handle your data is governed by their own privacy policies. 
 ## API keys
 
 - You provide your own API keys.
-- Keys are stored locally in your browser, and are sent only to their own provider.
+- Keys are stored locally in your browser and, while settings sync is on, in Chrome's extension sync storage (see Settings sync above). They are sent only to their own provider.
 - Keys are never included in exports and never written to logs.
 
 ## Updating from an earlier version
@@ -47,7 +53,8 @@ When Nanobrowser updates from its earlier version, it moves your providers and A
 
 ## Your control
 
-- Delete a conversation at any time, or delete all your data in Settings → Data. Your two choices about what is sent stay as you set them.
+- Delete a conversation at any time, or delete all your data in Settings → Data. That also clears the synced copy. Your two choices about what is sent stay as you set them.
+- Turn settings sync off at any time in Settings → Data → Chrome Sync; the synced copy is deleted.
 - Turn off the daily count and the usage counts at any time in Settings → Data; what was counted and not yet sent is deleted at once.
 - Uninstall the extension to remove all its local data.
 
