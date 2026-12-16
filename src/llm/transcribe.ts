@@ -1,9 +1,11 @@
-// Voice input through a transcription model: OpenAI's or Gemini's, called with the user's key. The panel records a
-// short clip and sends it here; the text goes into the message box for the user to check and send. Knows nothing
-// about browsers: the audio arrives as bytes.
+// Voice input through a transcription model: OpenAI's, Gemini's, or an OpenAI-compatible server's, called with the
+// user's key (optional for a local OpenAI-compatible server). The panel records a short clip and sends it here; the
+// text goes into the message box for the user to check and send. Knows nothing about browsers: the audio arrives as
+// bytes.
 import { createGoogle } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import { NoTranscriptGeneratedError, transcribe } from 'ai';
+import { openAICompatibleBaseUrl } from './providers';
 import type { ProviderKind } from './providers';
 
 export interface VoiceModel {
@@ -11,7 +13,7 @@ export interface VoiceModel {
   label: string;
 }
 
-/** The voice models offered for each provider kind; a provider of another kind has none. */
+/** The voice models offered for each provider kind; an OpenAI-compatible server's models come from its `/models`. */
 export const VOICE_MODELS: Partial<Record<ProviderKind, VoiceModel[]>> = {
   openai: [{ id: 'gpt-transcribe', label: 'GPT Transcribe' }],
   gemini: [{ id: 'gemini-3.5-transcribe', label: 'Gemini 3.5 Transcribe' }],
@@ -19,6 +21,63 @@ export const VOICE_MODELS: Partial<Record<ProviderKind, VoiceModel[]>> = {
 
 export function voiceModelsFor(kind: ProviderKind): VoiceModel[] {
   return VOICE_MODELS[kind] ?? [];
+}
+
+const VOICE_MODEL_NAME = /(?:^|[-_./:])(?:transcribe|transcription|stt|whisper)(?=$|[-_./:\d])/i;
+
+function stringList(value: unknown): string[] | undefined {
+  return Array.isArray(value) ? value.map(String) : undefined;
+}
+
+/** Whether one `/models` entry is a speech-to-text model, not a chat model. */
+export function isVoiceModelEntry(entry: Record<string, unknown>): boolean {
+  const id = typeof entry.id === 'string' ? entry.id : '';
+  if (!id) return false;
+  if (VOICE_MODEL_NAME.test(id)) return true;
+  const type = typeof entry.type === 'string' ? entry.type.toLowerCase() : '';
+  if (type === 'stt' || type === 'transcription') return true;
+  const architecture =
+    entry.architecture && typeof entry.architecture === 'object'
+      ? (entry.architecture as Record<string, unknown>)
+      : undefined;
+  const modalities = stringList(entry.input_modalities) ?? stringList(architecture?.input_modalities);
+  return !!modalities?.length && modalities.every(modality => modality.toLowerCase() === 'audio');
+}
+
+function voiceModelLabel(id: string, entry: Record<string, unknown>): string {
+  const name = typeof entry.display_name === 'string' ? entry.display_name.trim() : '';
+  return name || id;
+}
+
+/**
+ * The voice models a provider offers. OpenAI and Gemini use their built-in lists; an OpenAI-compatible provider is
+ * asked for its `/models` and its speech-to-text entries are kept. Throws with the server's status on failure.
+ */
+export async function listProviderVoiceModels(
+  spec: { kind: ProviderKind; apiKey?: string; baseUrl?: string },
+  fetchFn: typeof fetch = fetch,
+): Promise<VoiceModel[]> {
+  const kind = spec.kind;
+  if (kind === 'openai' || kind === 'gemini') return voiceModelsFor(kind);
+  if (kind !== 'openai-compatible') return [];
+  const base = openAICompatibleBaseUrl(kind, spec.baseUrl);
+  if (!base) return [];
+  const apiKey = spec.apiKey?.trim();
+  const response = await fetchFn(`${base}/models`, apiKey ? { headers: { authorization: `Bearer ${apiKey}` } } : {});
+  if (!response.ok)
+    throw Object.assign(new Error(`${response.status} ${response.statusText}`.trim()), { status: response.status });
+  const body = (await response.json()) as { data?: unknown };
+  const entries = Array.isArray(body.data) ? (body.data as Array<Record<string, unknown>>) : [];
+  const seen = new Set<string>();
+  const models: VoiceModel[] = [];
+  for (const entry of entries) {
+    if (!isVoiceModelEntry(entry)) continue;
+    const id = String(entry.id);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    models.push({ id, label: voiceModelLabel(id, entry) });
+  }
+  return models.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 export interface TranscriptionSpec {
@@ -88,12 +147,19 @@ export async function transcribeAudio(
   options: TranscribeOptions = {},
 ): Promise<string> {
   const { kind, modelName, apiKey } = spec;
-  const baseURL = spec.baseUrl?.trim() ? { baseURL: spec.baseUrl.trim() } : {};
   let model;
-  if (kind === 'openai') model = createOpenAI({ apiKey, ...baseURL, fetch: options.fetch }).transcription(modelName);
-  else if (kind === 'gemini')
+  if (kind === 'openai' || kind === 'openai-compatible') {
+    const baseURL = kind === 'openai' ? spec.baseUrl?.trim() || undefined : openAICompatibleBaseUrl(kind, spec.baseUrl);
+    if (kind === 'openai-compatible' && !baseURL) throw new Error('openai-compatible needs a base URL');
+    model = createOpenAI({
+      apiKey: apiKey?.trim() || 'not-needed',
+      ...(baseURL ? { baseURL } : {}),
+      fetch: options.fetch,
+    }).transcription(modelName);
+  } else if (kind === 'gemini') {
+    const baseURL = spec.baseUrl?.trim() ? { baseURL: spec.baseUrl.trim() } : {};
     model = createGoogle({ apiKey, ...baseURL, fetch: options.fetch }).transcription(modelName);
-  else throw new Error(`${kind} has no voice models`);
+  } else throw new Error(`${kind} has no voice models`);
   try {
     const result = await transcribe({
       model,
