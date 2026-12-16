@@ -1,0 +1,49 @@
+# Builds master and refreshes one rolling "latest" release, so the newest fork build can be installed without
+# cutting a versioned release. Upstream releases stay separate. It runs on every push to master and on demand.
+name: Latest build
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: latest-build
+  cancel-in-progress: true
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    steps:
+      # Actions are pinned to a commit, not a tag that could be moved.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          check-latest: true
+      # corepack runs the pnpm version pinned in package.json (packageManager).
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm zip
+      - name: Update the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          zip=$(ls dist-zip/*.zip)
+          notes="Rolling build of master at $GITHUB_SHA on $(date -u +%Y-%m-%d)."
+          if gh release view latest >/dev/null 2>&1; then
+            gh release edit latest --title "Nanobrowser latest build" --notes "$notes" --latest
+            gh release upload latest "$zip" --clobber
+          else
+            gh release create latest "$zip" --target "$GITHUB_SHA" --title "Nanobrowser latest build" --notes "$notes" --latest
+          fi
