@@ -55,7 +55,7 @@ import { isNumberedCopy, saveText } from './downloads';
 import { checkSave } from '@src/agent/save-file';
 import { conversationMarkdown, exportName } from '@src/agent/export';
 import { isBlockedSite, quote } from '@src/browser-control';
-import { clearShortcuts, isStartUrl } from '@src/store/shortcuts';
+import { clearShortcuts, isStartUrl, listShortcuts } from '@src/store/shortcuts';
 import { OLD_KEYS, UPGRADE_KEY, deleteOldChats } from '@src/store/legacy';
 import { upgradeFromOldVersion } from './upgrade';
 import { WHATS_NEW_KEY } from '@src/store/whats-new';
@@ -1003,8 +1003,19 @@ export class RunManager {
     call: ToolCallRequest,
     signal: AbortSignal,
   ): Promise<{ text: string; isError: boolean }> {
-    if (call.toolName !== 'save_file') return { text: `error: ${call.toolName} is not available.`, isError: true };
     const args = (call.input ?? {}) as Record<string, unknown>;
+    if (call.toolName === 'skill') {
+      const name = typeof args.name === 'string' ? args.name : '';
+      const skill = (await listShortcuts()).find(s => s.expose && s.name === name);
+      if (!skill) {
+        return {
+          text: `error NOT_FOUND (no skill loaded)\nThere is no skill named ${JSON.stringify(name)}.`,
+          isError: true,
+        };
+      }
+      return { text: `skill /${skill.name}\n\n${skill.text.slice(0, 20_000)}`, isError: false };
+    }
+    if (call.toolName !== 'save_file') return { text: `error: ${call.toolName} is not available.`, isError: true };
     const check = checkSave(args);
     if (!check.ok) return { text: `error INVALID_ARGUMENT (nothing saved)\n${check.reason}`, isError: true };
     const content = String(args.content);
@@ -1299,7 +1310,10 @@ export class RunManager {
         this.#modes.set(conversationId, conversation.mode);
         const session = await this.#openSession(conversationId);
         record.tabs = session.tabIds();
-        const tools = toolsForRun({ vision: model.profile.vision });
+        const skills = (await listShortcuts())
+          .filter(s => s.expose)
+          .map(s => ({ name: s.name, description: s.description.trim().slice(0, 200) }));
+        const tools = toolsForRun({ vision: model.profile.vision, skills });
         const loop = new AgentLoop({
           conversationId,
           runId,
@@ -1309,6 +1323,7 @@ export class RunManager {
             responseLanguage: settings.responseLanguage,
             tools: tools.map(t => t.name),
             customInstructions: settings.customInstructions,
+            skills,
           }),
           tools,
           mode: () => this.#modes.get(conversationId) ?? conversation.mode,

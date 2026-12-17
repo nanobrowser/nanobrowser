@@ -41,7 +41,7 @@ Nanobrowser is an open-source AI agent that works in your own browser. Tell it a
 - **Your choice of model**: cloud or local. Pick the model, and how hard it thinks, for each chat.
 - **Images and files**: attach images, text files or a screenshot of the current tab. The agent can also upload your files to a page.
 - **Save results**: the agent can save its work, like a CSV table or a Markdown report, to your Downloads folder. Chrome asks you the first time.
-- **Shortcuts**: save a prompt you use often and start it by typing `/`. You can give it a start page and a model.
+- **Shortcuts and skills**: save a prompt you use often and start it by typing `/`. You can give it a start page and a model. Tick "Let the agent use this skill" and the agent can load it when a task matches its description.
 - **Voice input**: speak instead of typing, with OpenAI's, Gemini's, or an OpenAI-compatible server's voice model.
 - **Memory**: tell the agent what to keep in mind in every chat, like who you are or how you like your answers.
 - **Long tasks**: when a chat gets long, older steps are summed up automatically so the task can go on. Your own messages are always kept in full.
