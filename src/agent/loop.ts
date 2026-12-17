@@ -18,6 +18,7 @@ import type { DebtEntry } from './completion';
 import { Guards } from './guards';
 import { contextThreshold, elisionChunk, hardLimit, planElision } from './elision';
 import { runCompaction, runShorten } from './compaction';
+import { compactToolResult, readToolOutput } from './tool-output';
 import { attachmentBytes, attachmentParts, readAttachment } from './attachments';
 import { learnFrom, turnEffort } from './run';
 import type { ResolvedModel } from './run';
@@ -68,6 +69,10 @@ export interface LoopOptions {
   signal: AbortSignal;
   emit: (event: AgentEvent) => void;
   turnCap: number;
+  /** Compact tool results and keep the rest for read_tool_output. */
+  tokenSaver?: boolean;
+  /** Jev fast mode: when \`shouldFinish\` says yes, the turn offers only \`done\`. */
+  jev?: { shouldFinish: (state: string) => Promise<boolean> };
   /** The conversation's mode, for the page header; only the user changes it. */
   mode?: () => PermissionMode;
   now?: () => Date;
@@ -113,6 +118,8 @@ export interface CallOutcome {
   image?: { data: string; mediaType: string; note: string; thumb?: string };
   /** The call met a step that is the user's, and the user was handed it. */
   handover?: boolean;
+  /** How long the call took, in ms. */
+  durationMs?: number;
 }
 
 const SKIP_CONTROL = 'skipped: `done` and `ask_user` end a reply; call them alone or last.';
@@ -428,7 +435,9 @@ export class AgentLoop {
     if (!result.ok) return;
     this.#seen.set(active.tabId, active.url);
     // Kept within budget: a share of the window, at 4 characters a token.
-    const budget = Math.max(2_000, Math.min(30_000, this.options.model.profile.contextWindow * 4 * 0.2));
+    const budget = this.options.tokenSaver
+      ? Math.max(1_000, Math.min(15_000, this.options.model.profile.contextWindow * 4 * 0.1))
+      : Math.max(2_000, Math.min(30_000, this.options.model.profile.contextWindow * 4 * 0.2));
     const outline = cutText(result.text, budget, '… the outline was cut; take a snapshot to see more.');
     const user = [...(await activeBranch(this.options.conversationId))]
       .reverse()
@@ -550,7 +559,9 @@ export class AgentLoop {
       if (verdict.stop) this.#guardStop ??= { reason: verdict.stop, guard: verdict.guard ?? 'errors' };
     }
     const image = await this.#withThumb(this.#screenshotImage(outcome));
-    const text = cutText(outcome.text, RESULT_CAP, `… the result was cut at ${RESULT_CAP} characters.`);
+    const text = this.options.tokenSaver
+      ? compactToolResult(outcome.call.toolName, outcome.text)
+      : cutText(outcome.text, RESULT_CAP, `… the result was cut at ${RESULT_CAP} characters.`);
     // A nudge is the extension's own line on the result that caused it, outside any boundary.
     return { ...outcome, ...(image ? { image } : {}), text: [text, ...notes].join('\n') };
   }
@@ -801,7 +812,15 @@ export class AgentLoop {
         if (check.stop) return this.#end({ status: 'failed', outcome: 'failed', reason: check.stop, cause: 'context' });
         this.#turns++;
         emit({ type: 'turn_start', turn: this.#turns });
-        const sent = check.request ?? request;
+        let sent = check.request ?? request;
+        // Jev fast mode: once a tool result exists and nothing is unverified, ask Jev if the task is finished. A
+        // confident yes offers only `done`, so the next turn writes the answer instead of more tool calls.
+        if (this.options.jev && this.#turns > 0 && !this.#debt.some(d => d.state === 'open')) {
+          const state = await this.#jevState();
+          if (state && (await this.options.jev.shouldFinish(state).catch(() => false))) {
+            sent = { ...sent, tools: [DONE_TOOL] };
+          }
+        }
         const reply = await this.#stream(sent);
         emit({ type: 'turn_end', turn: this.#turns });
         if (reply === 'aborted') return this.#end({ status: 'stopped' });
@@ -872,6 +891,27 @@ export class AgentLoop {
       const entry = await this.writer.userMessage(text);
       this.options.emit({ type: 'message_end', entry: { kind: 'user', id: entry.id, text, at: entry.at } });
     }
+  }
+
+  /** The user's task and the newest tool result, as Jev's state; null when there is no tool result yet. */
+  async #jevState(): Promise<string | null> {
+    const branch = await activeBranch(this.options.conversationId);
+    let task = '';
+    let evidence = '';
+    for (const e of branch) {
+      if (e.type !== 'message') continue;
+      if (e.message.role === 'user' && !e.appOwned) {
+        task = e.message.parts
+          .filter((p): p is { type: 'text'; text: string } => p.type === 'text' && !p.attached)
+          .map(p => p.text)
+          .join(' ');
+      } else if (e.message.role === 'tool') {
+        const parts = e.message.parts.filter(p => p.type === 'tool-result');
+        if (parts.length) evidence = parts.map(p => (p.type === 'tool-result' ? p.text : '')).join('\n');
+      }
+    }
+    if (!task.trim() || !evidence.trim()) return null;
+    return `User task: ${task}\n\nNewest tool result:\n${evidence}`;
   }
 
   /** One model call; the reply is written when its stream ends, partial text kept on Stop. */
@@ -972,6 +1012,7 @@ export class AgentLoop {
       status,
       ...(outcome ? { text: outcome.text, result: outcome.result ? storedResult(outcome.result) : undefined } : {}),
       ...(outcome?.result?.receipt?.allowedBy ? { allowedBy: outcome.result.receipt.allowedBy } : {}),
+      ...(outcome?.durationMs !== undefined ? { durationMs: outcome.durationMs } : {}),
       ...(outcome?.image?.thumb ? { thumbnail: outcome.image.thumb } : {}),
     };
   }
@@ -984,6 +1025,7 @@ export class AgentLoop {
       outcome.isError,
       outcome.result ? storedResult(outcome.result) : undefined,
       outcome.image,
+      outcome.durationMs,
     );
     const status: ToolRow['status'] = outcome.skipped ? 'skipped' : outcome.isError ? 'failed' : 'done';
     this.options.emit({
@@ -1075,11 +1117,12 @@ export class AgentLoop {
 
   async #execute(call: ToolCallRequest): Promise<CallOutcome> {
     const { emit, signal } = this.options;
+    const startedAt = Date.now();
     const args = (call.input ?? {}) as Record<string, unknown>;
     const kind = kindOf(call.toolName, args);
     emit({ type: 'tool_execution_start', messageId: this.#replyId, row: this.#row(call, 'running') });
     const refused = await this.beforeToolCall(call);
-    if (refused) return this.afterToolCall(refused);
+    if (refused) return this.afterToolCall({ ...refused, durationMs: Date.now() - startedAt });
     // The intent record is on disk before anything is dispatched.
     await this.writer.intent(call.toolCallId, call.toolName, args);
     let outcome: CallOutcome;
@@ -1099,6 +1142,29 @@ export class AgentLoop {
         );
         outcome = { call, kind, text: result.text, isError: !result.ok, result };
       }
+    } else if (call.toolName === 'read_tool_output') {
+      const r = readToolOutput(
+        typeof args.id === 'string' ? args.id : '',
+        typeof args.offset === 'number' ? args.offset : 0,
+        typeof args.maxChars === 'number' ? args.maxChars : undefined,
+      );
+      const offset = Math.max(0, typeof args.offset === 'number' ? args.offset : 0);
+      const end = r ? offset + r.text.length : 0;
+      outcome = r
+        ? {
+            call,
+            kind,
+            text:
+              `read_tool_output · characters ${offset} to ${end} of ${r.total}${r.done ? ' (end)' : ''}\n` +
+              `${r.text}${r.done ? '' : `\n… read on with offset ${end}.`}`,
+            isError: false,
+          }
+        : {
+            call,
+            kind,
+            text: 'error NOT_FOUND (nothing read)\nThere is no saved output with that id. It may have been replaced by a newer one.',
+            isError: true,
+          };
     } else if (call.toolName === 'read_attachment') {
       const r = await readAttachment(args, {
         conversationId: this.options.conversationId,
@@ -1116,6 +1182,7 @@ export class AgentLoop {
       const result = await this.options.layer.call(call.toolName, sent, signal);
       outcome = { call, kind, text: result.text, isError: !result.ok, result };
     }
+    outcome.durationMs = Date.now() - startedAt;
     return this.afterToolCall(outcome);
   }
 }

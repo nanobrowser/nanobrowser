@@ -1,9 +1,10 @@
 // Voice input: the panel records with MediaRecorder, the clip becomes 16 kHz mono WAV, and the voice model the user
 // chose in Settings → Providers turns it into text. Nothing is recorded until the user presses the microphone, and no
 // audio is kept.
+import { openAICompatibleBaseUrl } from '@src/llm/providers';
 import { voiceModelsFor } from '@src/llm/transcribe';
 import type { TranscriptionSpec } from '@src/llm/transcribe';
-import { findProvider } from '@src/store/settings';
+import { findProvider, providerUses } from '@src/store/settings';
 import type { ProviderConfig, Settings } from '@src/store/settings';
 
 /** A recording stops by itself after two minutes, and is then transcribed. */
@@ -11,7 +12,10 @@ export const MAX_RECORDING_MS = 120_000;
 /** Speech models work at 16 kHz; a two-minute clip is then under 4 MB. */
 export const SAMPLE_RATE = 16_000;
 
-/** The voice model chosen in Settings, with its provider's key; null when none is chosen or it can no longer be used. */
+/**
+ * The voice model chosen in Settings, with its provider's key; null when none is chosen or it can no longer be used.
+ * An OpenAI-compatible provider needs a base URL, and its key is optional for local servers.
+ */
 export function voiceSetup(
   settings: Pick<Settings, 'voiceModel'>,
   providers: ProviderConfig[],
@@ -19,8 +23,14 @@ export function voiceSetup(
 ): TranscriptionSpec | null {
   const ref = settings.voiceModel;
   const provider = ref ? findProvider(providers, ref.providerId) : null;
-  const apiKey = provider ? keys[provider.id]?.trim() : '';
-  if (!ref || !provider || !apiKey || !voiceModelsFor(provider.kind).some(m => m.id === ref.model)) return null;
+  if (!ref || !provider) return null;
+  const apiKey = keys[provider.id]?.trim() ?? '';
+  if (providerUses(provider) === 'chat') return null;
+  if (provider.kind === 'openai-compatible') {
+    if (!openAICompatibleBaseUrl(provider.kind, provider.baseUrl) || !ref.model) return null;
+  } else if (!apiKey || !voiceModelsFor(provider.kind).some(m => m.id === ref.model)) {
+    return null;
+  }
   return { kind: provider.kind, modelName: ref.model, apiKey, baseUrl: provider.baseUrl };
 }
 

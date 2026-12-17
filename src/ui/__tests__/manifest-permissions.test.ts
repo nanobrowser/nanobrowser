@@ -2,7 +2,7 @@
 // Nanobrowser did not have, or Chrome turns it off on update until the user accepts; the autorun build requires them,
 // so its checks run without a click.
 import { describe, expect, it } from 'vitest';
-import { OPTIONAL_PERMISSIONS, permissionLists } from '../manifest-permissions';
+import { EXTRA_OPTIONAL_PERMISSIONS, OPTIONAL_PERMISSIONS, permissionLists } from '../manifest-permissions';
 
 const FOUR = ['tabGroups', 'notifications', 'downloads', 'downloads.open'];
 
@@ -11,7 +11,7 @@ describe('manifest permission lists', () => {
     const product = permissionLists('product');
     expect([...OPTIONAL_PERMISSIONS].sort()).toEqual([...FOUR].sort());
     for (const p of FOUR) expect(product.permissions).not.toContain(p);
-    expect([...product.optional_permissions].sort()).toEqual([...FOUR].sort());
+    expect([...product.optional_permissions].sort()).toEqual([...FOUR, ...EXTRA_OPTIONAL_PERMISSIONS].sort());
   });
 
   it('the product requires scripting, for the page border, and does not ask for activeTab', () => {

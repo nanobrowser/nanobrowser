@@ -6,6 +6,10 @@ import { RunManager } from './run-manager';
 import { listenForSelections } from './selection';
 import { upgradeFromOldVersion } from './upgrade';
 import { analyticsReady, listenForSwitches, recordInstall } from './analytics';
+import { startSync } from './sync';
+import { startRoutines } from './routines';
+import { watchHistory } from './history';
+import { watchProviderProxies } from './proxy';
 import { setUninstallPage } from './uninstall';
 import { openWhatsNew } from '@src/store/whats-new';
 import { WHATS_NEW, releaseOf } from '@src/ui/whats-new';
@@ -44,10 +48,15 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   );
   return true;
 });
-chrome.alarms?.onAlarm.addListener(() => undefined);
+startRoutines(runManager);
+watchHistory();
+watchProviderProxies();
 void runManager.restore().catch(error => console.error('[runs] restore failed', error));
 // An update from the old Nanobrowser: its data is moved on the first start that finds it, whenever that comes.
-void upgradeFromOldVersion().catch(error => console.error('[upgrade] move failed', error));
+const upgraded = upgradeFromOldVersion();
+void upgraded.catch(error => console.error('[upgrade] move failed', error));
+// Chrome Sync starts after that move, so the old version's settings and keys are part of the first synced copy.
+void startSync(upgraded);
 // Analytics waits for that move, then applies the old version's choice once; nothing is sent before.
 void analyticsReady();
 listenForSwitches();
