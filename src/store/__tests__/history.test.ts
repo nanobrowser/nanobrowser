@@ -45,6 +45,7 @@ describe('version history', () => {
     fake.data['nb.settings'] = { theme: 'dark' };
     fake.data['nb.memory'] = [{ id: 'now' }];
     const snapshot = await readSnapshot();
+    delete snapshot.shortcuts;
     await recordSnapshot(snapshot);
     fake.data['nb.settings'] = { theme: 'light' };
     fake.data['nb.personas'] = { activeId: null, items: [] };

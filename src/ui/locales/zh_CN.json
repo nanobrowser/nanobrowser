@@ -492,7 +492,7 @@
   "data.conversationsHint": "要删除单个对话，请使用侧边栏中的“最近任务”。",
   "data.everything": "删除全部数据",
   "data.history": "版本历史",
-  "data.historyHint": "设置、角色设定、已保存的笔记和定时任务发生变化后保存的快照。可以恢复任意快照；快照中没有的项目会恢复默认值。",
+  "data.historyHint": "设置、角色设定、已保存的笔记、定时任务和快捷指令发生变化后保存的快照。可以恢复任意快照；快照中没有的项目会恢复默认值。",
   "data.historyEmpty": "还没有版本。修改设置、角色设定、笔记或定时任务后会出现在这里。",
   "data.historyRestore": "恢复",
   "data.historyRestored": "已恢复",

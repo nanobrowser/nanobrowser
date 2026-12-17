@@ -492,7 +492,7 @@
   "data.conversationsHint": "To delete one conversation, use Recent tasks in the side panel.",
   "data.everything": "Delete everything",
   "data.history": "Version history",
-  "data.historyHint": "Snapshots of your settings, personas, saved notes and routines, taken after they change. Restore any snapshot; items not in it go back to their defaults.",
+  "data.historyHint": "Snapshots of your settings, personas, saved notes, routines and shortcuts, taken after they change. Restore any snapshot; items not in it go back to their defaults.",
   "data.historyEmpty": "No versions yet. They appear after you change your settings, personas, notes or routines.",
   "data.historyRestore": "Restore",
   "data.historyRestored": "Restored",
