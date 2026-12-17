@@ -38,6 +38,14 @@ export const HistoryIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** Playbook: an open book. */
+export const PlaybookIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 5.5c2.7-.8 5.4-.8 8 .5 2.6-1.3 5.3-1.3 8-.5v12c-2.7-.8-5.4-.8-8 .5-2.6-1.3-5.3-1.3-8-.5z" />
+    <path d="M12 6v12" />
+  </Svg>
+);
+
 export const PlusIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 5v14M5 12h14" />
