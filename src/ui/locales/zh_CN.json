@@ -564,5 +564,13 @@
   "general.guideMode": "仅引导模式",
   "general.guideModeHint": "智能体不会操作页面。它会在页面上高亮下一步，并告诉您该怎么做。",
   "general.dryRun": "试运行（预览操作）",
-  "general.dryRunHint": "智能体只规划页面操作并告诉您它会做什么，不会更改任何内容。"
+  "general.dryRunHint": "智能体只规划页面操作并告诉您它会做什么，不会更改任何内容。",
+  "launcher.cmd.back": "返回上一页",
+  "launcher.cmd.forward": "前进到下一页",
+  "launcher.cmd.reload": "重新载入此页",
+  "launcher.cmd.scroll-down": "向下滚动一页",
+  "launcher.cmd.scroll-up": "向上滚动一页",
+  "launcher.cmd.scroll-top": "滚动到顶部",
+  "launcher.cmd.scroll-bottom": "滚动到底部",
+  "launcher.cmd.tabs": "列出此对话的标签页"
 }

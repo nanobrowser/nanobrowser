@@ -46,6 +46,7 @@ import { EMPTY_GUARDS, UNFINISHED, ZERO_USAGE, addUsage } from '@src/store/types
 import type { AttachmentRef, PanelCommand, PanelEventBody } from '@src/ui/protocol';
 import { createAgentSession, layerPort } from './agent-session';
 import { showGuide } from './guide';
+import { parseInstantCommand } from '@src/ui/instant';
 import { TabScope } from './bindings';
 import { PageBorder, injectBorder, listenForBorder } from './border';
 import { addPromptRoute, controllerReady } from './layer';
@@ -557,6 +558,8 @@ export class RunManager {
         return;
       case 'compact':
         return this.#compact(command.conversationId);
+      case 'instant':
+        return this.#instant(connection, command);
       case 'export': {
         const conversation = await getConversation(command.conversationId);
         if (!conversation) return;
@@ -1211,6 +1214,57 @@ export class RunManager {
       ref,
       preview: await thumbnail(data.base64, mimeType),
     });
+  }
+
+  /**
+   * An instant command: one layer call with no model. The user's line is kept in the conversation and the result
+   * follows as a notice. A run already working in the tab is left alone: the panel only sends these while idle.
+   */
+  async #instant(connection: PanelConnection, command: Extract<PanelCommand, { type: 'instant' }>): Promise<void> {
+    const cmd = parseInstantCommand(command.text);
+    if (!cmd) return;
+    const text = command.text.trim();
+    let conversation = command.conversationId ? await getConversation(command.conversationId) : undefined;
+    if (conversation && !(await this.#takeUp(connection, conversation.id))) return;
+    if (!conversation) {
+      conversation = await createConversation({ mode: 'ask', tabs: [command.tabId] });
+      await this.#subscribe(connection, command.tabId, conversation.id);
+      await this.scope.add(conversation.id, command.tabId, 'start', { move: true });
+    }
+    const conversationId = conversation.id;
+    if (this.#runs.has(conversationId)) return;
+    const entry = await appendEntry(conversationId, {
+      type: 'message',
+      message: { role: 'user', parts: [{ type: 'text', text }] },
+    });
+    if (!conversation.title && !conversation.titleByUser) {
+      const updated = await updateConversation(conversationId, { title: titleFrom(text) });
+      if (updated) this.emit(conversationId, { type: 'conversation', conversation: updated });
+    }
+    this.emit(conversationId, {
+      type: 'message_end',
+      entry: { kind: 'user', id: entry.id, text, at: entry.at },
+    });
+    const controller = await controllerReady;
+    await this.permissions.ready();
+    const session = createAgentSession(controller, {
+      urlPolicy: { allow: [], deny: [], blocked: this.permissions.blockedSites() },
+    });
+    let result: { ok: boolean; text: string };
+    try {
+      void session.shareTab(command.tabId);
+      result = await session.call(cmd.tool, { ...cmd.args, tabId: command.tabId });
+    } catch (error) {
+      result = { ok: false, text: String((error as Error)?.message ?? error) };
+    } finally {
+      await controller.closeSession(session);
+    }
+    const shown = result.text.replace(/<<<[^>]*>>>\n?/g, '').trim();
+    await this.#notice(
+      conversationId,
+      shown.length > 4000 ? `${shown.slice(0, 4000)}…` : shown,
+      result.ok ? 'info' : 'error',
+    );
   }
 
   /**

@@ -11,6 +11,7 @@ import { setLanguage, t, useLanguage } from '@src/ui/i18n';
 import { applyTheme } from '@src/ui/theme';
 import { PanelClient, panelTabId } from './client';
 import { Composer, pickModel, sameModel } from './Composer';
+import { parseInstantCommand } from '@src/ui/instant';
 import type { LauncherItem, ModelChoice, PendingFile } from './Composer';
 import { attachmentKind, MAX_FILE, MAX_FILES } from '@src/store/attachments';
 import { voiceLanguage, voiceSetup } from '@src/ui/voice';
@@ -302,6 +303,11 @@ export function App() {
       return;
     }
     if (text.trim() === '/new') return newChat();
+    // Instant commands run one layer call in the worker with no model (scroll, back, reload, tabs ...).
+    if (!active && parseInstantCommand(text)) {
+      startRun({ type: 'instant', tabId: client.tabId, conversationId: state.conversationId, text });
+      return;
+    }
     if (active && state.conversationId) {
       client.send({
         type: 'queue',

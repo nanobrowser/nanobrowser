@@ -564,5 +564,13 @@
   "general.guideMode": "Guide-only mode",
   "general.guideModeHint": "The agent does not act on pages. It highlights the next step on the page and tells you what to do.",
   "general.dryRun": "Dry run (preview actions)",
-  "general.dryRunHint": "The agent plans page actions and tells you what it would do, but changes nothing."
+  "general.dryRunHint": "The agent plans page actions and tells you what it would do, but changes nothing.",
+  "launcher.cmd.back": "Go back to the previous page",
+  "launcher.cmd.forward": "Go forward to the next page",
+  "launcher.cmd.reload": "Reload this page",
+  "launcher.cmd.scroll-down": "Scroll down one page",
+  "launcher.cmd.scroll-up": "Scroll up one page",
+  "launcher.cmd.scroll-top": "Scroll to the top",
+  "launcher.cmd.scroll-bottom": "Scroll to the bottom",
+  "launcher.cmd.tabs": "List this conversation's tabs"
 }
