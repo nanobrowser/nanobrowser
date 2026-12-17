@@ -73,7 +73,7 @@ function toolGuide(tools: string[]): string {
   if (has('fill_form')) lines.push('- fill_form sets several fields in order and can activate a submit control.');
   if (has('ask_user'))
     lines.push(
-      '- ask_user asks the user a question (kind "input") or hands them a step (kind "takeover"). For a takeover, the message says only what the user should do now, in a short plain sentence, e.g. "Sign in to GitHub in this tab, then press Done." Do not repeat the task or say what you will do after.',
+      '- ask_user asks the user a question (kind "input") or hands them a step (kind "takeover"). When a form needs a PDF the user has not supplied, ask for it with kind "input". The user can attach it in the reply; use its attachment ID for upload. For a takeover, the message says only what the user should do now, in a short plain sentence, e.g. "Sign in to GitHub in this tab, then press Done." Do not repeat the task or say what you will do after.',
     );
   lines.push(
     '',

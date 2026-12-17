@@ -1,6 +1,9 @@
 // Cards. Titles and fixed lines are the extension's own strings; page and agent text is shown as plain text with
 // control, zero-width and bidirectional characters removed. A card never takes focus when it appears, and its keys work
 // only while it has focus.
+import { MAX_FILE, attachmentKind } from '@src/store/attachments';
+import { newId, storeReplyPdf } from '@src/store/conversations';
+import { PdfLink } from './PdfLink';
 import { useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { OpenPrompt } from '@src/ui/protocol';
@@ -189,6 +192,20 @@ function TakeoverCard({ prompt, answer }: { prompt: OpenPrompt; answer: (a: unkn
 function InputCard({ prompt, answer }: { prompt: OpenPrompt; answer: (a: unknown) => void }) {
   const d = prompt.data;
   const [value, setValue] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [fetching, setFetching] = useState(false);
+  const [error, setError] = useState('');
+  function select(file: File | null) {
+    setError('');
+    const kind = file && attachmentKind(file.name, file.type);
+    if (file && (!kind || !('kind' in kind) || kind.kind !== 'upload-only' || file.size > MAX_FILE)) {
+      setFile(null);
+      setError(t(file.size > MAX_FILE ? 'composer.attachTooLarge' : 'pdf.only', { name: file.name }));
+      return;
+    }
+    setFile(file);
+  }
   /** An answer that looks like a card number is held once, with the composer's warning. */
   const [held, setHeld] = useState<string | null>(null);
   const site = plain(d.site);
@@ -202,15 +219,60 @@ function InputCard({ prompt, answer }: { prompt: OpenPrompt; answer: (a: unknown
           {t('composer.cardWarning')} {t('card.input.sendAgain')}
         </p>
       ) : null}
+      <label className="text-xs">
+        {t('pdf.attach')}
+        <input
+          type="file"
+          accept=".pdf,application/pdf"
+          disabled={busy || fetching}
+          onChange={e => {
+            select(e.target.files?.[0] ?? null);
+            e.target.value = '';
+          }}
+        />
+      </label>
+      <PdfLink onFile={select} onBusy={setFetching} />
+      {file && (
+        <button type="button" className={secondary} disabled={busy || fetching} onClick={() => select(null)}>
+          {t('composer.removeAttachment', { name: file.name })}
+        </button>
+      )}
+      {error && <p role="alert">{error}</p>}
       <form
         className="flex gap-2"
-        onSubmit={e => {
+        onSubmit={async e => {
           e.preventDefault();
           if (held !== value && containsCardNumber(value)) {
             setHeld(value);
             return;
           }
-          answer({ outcome: 'continue', data: value });
+          if (busy || fetching) return;
+          if (!file) return answer({ outcome: 'continue', data: value });
+          setBusy(true);
+          try {
+            const id = newId();
+            const saved = await storeReplyPdf({
+              id,
+              conversationId: prompt.conversationId,
+              name: file.name,
+              size: file.size,
+              mimeType: 'application/pdf',
+              data: file,
+              createdAt: new Date().toISOString(),
+            });
+            if (!saved) {
+              setError(t('pdf.quota'));
+              return;
+            }
+            answer({
+              outcome: 'continue',
+              data: [value, `Attached PDF for upload (attachmentIds: ["${id}"]).`].filter(Boolean).join('\n'),
+            });
+          } catch {
+            setError(t('composer.attachFailed', { name: file.name }));
+          } finally {
+            setBusy(false);
+          }
         }}>
         <input
           aria-label={t('card.input.answer')}
@@ -218,7 +280,7 @@ function InputCard({ prompt, answer }: { prompt: OpenPrompt; answer: (a: unknown
           onChange={e => setValue(e.target.value)}
           className="min-w-0 flex-1 rounded-lg border border-nb-border bg-nb-bg px-2 py-1 text-sm focus:border-nb-accent focus:outline-none focus:ring-2 focus:ring-nb-accent/25"
         />
-        <button type="submit" className={primary}>
+        <button type="submit" disabled={busy || fetching} className={primary}>
           {t('composer.send')}
         </button>
         <button type="button" className={secondary} onClick={() => answer({ outcome: 'cancel' })}>
