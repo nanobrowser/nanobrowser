@@ -5,7 +5,7 @@ import type { LoopEnd } from '@src/agent/loop';
 import type { HostPort } from '@src/agent/ports';
 import type { Session, UserStepDetails } from '@src/browser-control';
 import { agentSystemPrompt } from '@src/agent/prompt';
-import { toolsForRun } from '@src/agent/tools';
+import { toolsForRun, READ_TOOL_OUTPUT_TOOL } from '@src/agent/tools';
 import { toDisplay } from '@src/agent/display';
 import {
   activeBranch,
@@ -1400,7 +1400,11 @@ export class RunManager {
           .map(s => ({ name: s.name, description: s.description.trim().slice(0, 200) }));
         const memories = (await memoryStorage.get()).map(m => ({ id: m.id, text: m.text }));
         const persona = activePersona(await personasStorage.get());
-        const tools = toolsForRun({ vision: model.profile.vision, skills });
+        const tools = toolsForRun({
+          vision: model.profile.vision,
+          skills,
+          agentTools: settings.tokenSaver ? [READ_TOOL_OUTPUT_TOOL] : [],
+        });
         const loop = new AgentLoop({
           conversationId,
           runId,
@@ -1413,6 +1417,7 @@ export class RunManager {
             skills,
             memories,
             persona: persona ? { name: persona.name, instructions: persona.instructions } : undefined,
+            tokenSaver: settings.tokenSaver,
           }),
           tools,
           mode: () => this.#modes.get(conversationId) ?? conversation.mode,
@@ -1421,6 +1426,7 @@ export class RunManager {
           signal: controller.signal,
           emit: event => this.emit(conversationId, event),
           turnCap: settings.turnCap,
+          tokenSaver: settings.tokenSaver,
           thumbnail,
           agentTool: (call, signal) => this.#agentTool(conversationId, call, signal),
           restore: restore ? { debt: restore.debt as DebtEntry[], guards: restore.guards } : undefined,

@@ -40,6 +40,8 @@ export interface Settings {
   pageBorder: boolean;
   /** Copy settings, providers, API keys and site rules through Chrome Sync. */
   syncSettings: boolean;
+  /** Compact observations and tool output, and save the trimmed text for read_tool_output. */
+  tokenSaver: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -60,6 +62,7 @@ export const DEFAULT_SETTINGS: Settings = {
   analyticsStats: true,
   pageBorder: true,
   syncSettings: true,
+  tokenSaver: false,
 };
 
 /** Stored settings over the defaults, so a field added later has its default. */

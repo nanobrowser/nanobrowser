@@ -12,6 +12,7 @@ import { deleteOldChats, oldChatsFilename, oldChatsMarkdown, oldChatsStorage, re
 import type { OldChat } from '@src/store/legacy';
 import { historyStorage, restoreSnapshot } from '@src/store/history';
 import type { HistoryEntry } from '@src/store/history';
+import { DEFAULT_SETTINGS, settingsStorage } from '@src/store/settings';
 
 const NO_CHATS: OldChat[] = [];
 const NO_HISTORY: HistoryEntry[] = [];
@@ -37,6 +38,24 @@ function HistoryCard() {
       ) : (
         <p className="text-sm text-nb-muted">{t('data.historyEmpty')}</p>
       )}
+    </SettingsCard>
+  );
+}
+
+/** Token savers: one switch that trims what the agent sends back to the model. */
+function TokenSaversCard() {
+  const settings = useStorage(settingsStorage, DEFAULT_SETTINGS);
+  return (
+    <SettingsCard title={t('data.tokenSavers')} description={t('data.tokenSaversHint')} className="flex flex-col gap-3">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={settings.tokenSaver}
+          onChange={e => void settingsStorage.set({ ...settings, tokenSaver: e.target.checked })}
+        />
+        {t('data.tokenSaversToggle')}
+      </label>
+      <p className="text-xs text-nb-muted">{t('data.tokenSaversNote')}</p>
     </SettingsCard>
   );
 }
@@ -112,6 +131,7 @@ export function DataSection() {
       <SyncCard />
       <SettingsCard title={t('data.conversations')} description={t('data.conversationsHint')} />
       <PreviousCard onDeleted={measure} />
+      <TokenSaversCard />
       <HistoryCard />
       <PrivacyCard />
       <SettingsCard title={t('data.everything')} description={t('data.everythingHint')} className="flex flex-col gap-2">
