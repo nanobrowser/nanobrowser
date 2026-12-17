@@ -6,6 +6,7 @@ import type { HostPort } from '@src/agent/ports';
 import type { Session, UserStepDetails } from '@src/browser-control';
 import { agentSystemPrompt } from '@src/agent/prompt';
 import { jevShouldFinish } from '@src/llm/jev';
+import { decisionShouldFinish } from '@src/llm/decision';
 import { toolsForRun, READ_TOOL_OUTPUT_TOOL } from '@src/agent/tools';
 import { toDisplay } from '@src/agent/display';
 import {
@@ -1511,6 +1512,16 @@ export class RunManager {
         const persona = activePersona(await personasStorage.get());
         const jevKey = settings.jevEnabled ? (await keysStorage.get()).jev : undefined;
         const jevThreshold = Math.min(0.99, Math.max(0.5, settings.jevThreshold || 0.85));
+        // The finish check: Jev when it has a key, else the chosen decision model. A model that cannot run is skipped.
+        const decision =
+          !jevKey && settings.decisionModel
+            ? await resolveModel({ model: settings.decisionModel, reasoning: 'none' }).catch(() => undefined)
+            : undefined;
+        const shouldFinish = jevKey
+          ? (state: string) => jevShouldFinish(jevKey, state, jevThreshold, controller.signal)
+          : decision
+            ? (state: string) => decisionShouldFinish(decision.chat, state, controller.signal)
+            : undefined;
         const tools = toolsForRun({
           vision: model.profile.vision,
           skills,
@@ -1544,13 +1555,7 @@ export class RunManager {
           dryRun: settings.dryRun,
           singleTab: settings.singleTab,
           ...(settings.guideMode ? { guide: (call: ToolCallRequest) => showGuide(session, call) } : {}),
-          ...(jevKey
-            ? {
-                jev: {
-                  shouldFinish: (state: string) => jevShouldFinish(jevKey, state, jevThreshold, controller.signal),
-                },
-              }
-            : {}),
+          ...(shouldFinish ? { finishCheck: { shouldFinish } } : {}),
           thumbnail,
           agentTool: (call, signal) => this.#agentTool(conversationId, call, signal),
           restore: restore ? { debt: restore.debt as DebtEntry[], guards: restore.guards } : undefined,

@@ -44,6 +44,8 @@ export interface Settings {
   syncSettings: boolean;
   /** Compact observations and tool output, and save the trimmed text for read_tool_output. */
   tokenSaver: boolean;
+  /** A cheap configured model for the finish check; null when none is chosen. */
+  decisionModel: ModelRef | null;
   /** Pause the run when the user uses the page while the agent works. */
   pauseOnInput: boolean;
   /** Single-tab mode: the agent may not open, close or switch tabs. */
@@ -77,6 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pageBorder: true,
   syncSettings: true,
   tokenSaver: false,
+  decisionModel: null,
   pauseOnInput: false,
   singleTab: false,
   dryRun: false,

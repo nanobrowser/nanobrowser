@@ -576,5 +576,8 @@
   "general.singleTab": "Single-tab mode",
   "general.singleTabHint": "The agent works only in the current tab and never opens, closes or switches tabs.",
   "general.pauseOnInput": "Pause when I use the page",
-  "general.pauseOnInputHint": "When you click, type or scroll in the page while the agent works, the run pauses. Press Resume to continue."
+  "general.pauseOnInputHint": "When you click, type or scroll in the page while the agent works, the run pauses. Press Resume to continue.",
+  "general.decisionModel": "Fast decision model",
+  "general.decisionModelHint": "A cheap model that checks after each step whether the task is done. When it says yes, the agent answers instead of taking more actions. Jev fast mode takes its place when it is on.",
+  "general.decisionModelNone": "None"
 }
