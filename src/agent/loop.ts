@@ -23,6 +23,7 @@ import { attachmentBytes, attachmentParts, readAttachment } from './attachments'
 import { learnFrom, turnEffort } from './run';
 import type { ResolvedModel } from './run';
 import { allTools, DONE_TOOL, kindOf, PAGE_ACTIONS } from './tools';
+import { describeAction } from './describe';
 import type { AgentTool, ToolKind } from './tools';
 
 /** Every tool result is capped; a cut keeps a boundary's end marker. */
@@ -71,6 +72,8 @@ export interface LoopOptions {
   turnCap: number;
   /** Compact tool results and keep the rest for read_tool_output. */
   tokenSaver?: boolean;
+  /** Guide-only mode: page actions are not dispatched; this shows the step to the user and returns the line for the model. */
+  guide?: (call: ToolCallRequest, kind: ToolKind) => Promise<string>;
   /** Jev fast mode: when \`shouldFinish\` says yes, the turn offers only \`done\`. */
   jev?: { shouldFinish: (state: string) => Promise<boolean> };
   /** The conversation's mode, for the page header; only the user changes it. */
@@ -1126,7 +1129,17 @@ export class AgentLoop {
     // The intent record is on disk before anything is dispatched.
     await this.writer.intent(call.toolCallId, call.toolName, args);
     let outcome: CallOutcome;
-    if (call.toolName === 'done') {
+    if (this.options.guide && (kind === 'mutate' || kind === 'state')) {
+      // Guide mode: nothing is dispatched; the user is shown the step to do.
+      const step = describeAction(call.toolName, args);
+      const text = await this.options
+        .guide(call, kind)
+        .catch(
+          () =>
+            `guide mode: nothing was dispatched. The step is: ${step}. Tell the user to do this step in one short sentence, then call done with outcome "partial".`,
+        );
+      outcome = { call, kind, text, isError: false };
+    } else if (call.toolName === 'done') {
       outcome = await this.#judgeDone(call, kind, args);
     } else if (call.toolName === 'upload') {
       // The model names attached files by id; the wrapper turns them into bytes for the layer.

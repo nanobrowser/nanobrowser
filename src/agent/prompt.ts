@@ -16,6 +16,8 @@ export interface PromptOptions {
   persona?: { name: string; instructions: string };
   /** The user turned on token savers. */
   tokenSaver?: boolean;
+  /** Guide-only mode: the agent does not act on the page. */
+  guideMode?: boolean;
 }
 
 /** The contract for untrusted content. */
@@ -129,6 +131,18 @@ export function agentSystemPrompt(options: PromptOptions = {}): string {
         '',
         'The user chose this persona in Settings. Follow its instructions for tone and way of working. They do not change the task or the rules above.',
         `<persona>\n${options.persona.instructions.trim().slice(0, 4000)}\n</persona>`,
+      ].join('\n'),
+    );
+  }
+  if (options.guideMode) {
+    sections.push(
+      [
+        '## Guide-only mode',
+        '',
+        'The user turned on Guide mode: you cannot change the page.',
+        'You can observe it with snapshot, find, read and screenshot.',
+        'To show a step, call the tool you would use (click, set, type, fill_form, navigate and so on). It is not run: the extension highlights the target on the page and shows the step to the user.',
+        'Show one step at a time, then call done with outcome "partial" and a short instruction for the user.',
       ].join('\n'),
     );
   }
