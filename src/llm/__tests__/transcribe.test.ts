@@ -141,3 +141,76 @@ describe('voice models', () => {
     );
   });
 });
+
+describe('cloud transcription providers', () => {
+  it('offers Deepgram, AssemblyAI, ElevenLabs, Groq and Mistral models', () => {
+    expect(voiceModelsFor('deepgram').map(m => m.id)).toEqual(['nova-3', 'nova-2']);
+    expect(voiceModelsFor('assemblyai')).toHaveLength(1);
+    expect(voiceModelsFor('elevenlabs')).toHaveLength(1);
+    expect(voiceModelsFor('groq').length).toBeGreaterThan(0);
+    expect(voiceModelsFor('mistral').length).toBeGreaterThan(0);
+  });
+
+  it('sends a recording to Deepgram with Token auth and reads the transcript', async () => {
+    const requests: Array<{ url: string; init?: RequestInit }> = [];
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({ url: String(input), init });
+      return new Response(
+        JSON.stringify({ results: { channels: [{ alternatives: [{ transcript: ' hello deepgram ' }] }] } }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as unknown as typeof globalThis.fetch;
+    const text = await transcribeAudio({ kind: 'deepgram', modelName: 'nova-3', apiKey: 'dg-key' }, WAV, {
+      fetch,
+      language: 'en-US',
+    });
+    expect(text).toBe('hello deepgram');
+    expect(requests[0].url).toBe('https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&language=en-US');
+    expect(new Headers(requests[0].init?.headers).get('authorization')).toBe('Token dg-key');
+  });
+
+  it('uploads to ElevenLabs and reads the text', async () => {
+    const requests: Array<{ url: string; init?: RequestInit }> = [];
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({ url: String(input), init });
+      return new Response(JSON.stringify({ text: ' hello scribe ' }), { status: 200 });
+    }) as unknown as typeof globalThis.fetch;
+    const text = await transcribeAudio({ kind: 'elevenlabs', modelName: 'scribe_v1', apiKey: 'el-key' }, WAV, {
+      fetch,
+    });
+    expect(text).toBe('hello scribe');
+    expect(requests[0].url).toBe('https://api.elevenlabs.io/v1/speech-to-text');
+    expect(new Headers(requests[0].init?.headers).get('xi-api-key')).toBe('el-key');
+  });
+
+  it('uploads to AssemblyAI, creates a job and polls until completed', async () => {
+    const urls: string[] = [];
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.endsWith('/v2/upload'))
+        return new Response(JSON.stringify({ upload_url: 'https://cdn/a.wav' }), { status: 200 });
+      if (url.endsWith('/v2/transcript')) return new Response(JSON.stringify({ id: 'job-1' }), { status: 200 });
+      return new Response(JSON.stringify({ status: 'completed', text: ' hello assembly ' }), { status: 200 });
+    }) as unknown as typeof globalThis.fetch;
+    const text = await transcribeAudio({ kind: 'assemblyai', modelName: 'universal', apiKey: 'aa-key' }, WAV, {
+      fetch,
+      pollMs: 0,
+    });
+    expect(text).toBe('hello assembly');
+    expect(urls).toEqual([
+      'https://api.assemblyai.com/v2/upload',
+      'https://api.assemblyai.com/v2/transcript',
+      'https://api.assemblyai.com/v2/transcript/job-1',
+    ]);
+  });
+
+  it('throws a provider error for a refused Deepgram request', async () => {
+    const fetch = vi.fn(
+      async () => new Response(JSON.stringify({ err_msg: 'bad key' }), { status: 401 }),
+    ) as unknown as typeof globalThis.fetch;
+    await expect(
+      transcribeAudio({ kind: 'deepgram', modelName: 'nova-3', apiKey: 'bad' }, WAV, { fetch }),
+    ).rejects.toThrow(/401.*bad key/);
+  });
+});

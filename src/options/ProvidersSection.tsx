@@ -7,6 +7,8 @@ import { listModels, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW } from '@src/llm';
 import type { ConnectionResult, ModelList, ProviderKind } from '@src/llm';
 import type { ProxyEnv } from '@src/llm/proxy';
 import type { ReasoningEffort } from '@src/llm/catalogue';
+import { kindSupportsChat, kindSupportsTranscription } from '@src/llm/providers';
+import { voiceModelsFor } from '@src/llm/transcribe';
 import {
   autoWindow,
   capabilityOf,
@@ -14,13 +16,14 @@ import {
   findModel,
   keysStorage,
   LOCAL_KINDS,
+  providerUses,
   providersStorage,
   setContextWindow,
   settingsStorage,
   windowFromText,
   withBaseUrl,
 } from '@src/store/settings';
-import type { ModelEntry, ProviderConfig } from '@src/store/settings';
+import type { ModelEntry, ProviderConfig, ProviderUse } from '@src/store/settings';
 import type { ModelRef } from '@src/store/types';
 import { newId } from '@src/store/conversations';
 import { Button, Input, Notice, Select } from '@src/ui/components';
@@ -51,6 +54,11 @@ export const KINDS: KindInfo[] = [
   { kind: 'ollama', label: 'Ollama', needsKey: false, baseUrl: 'http://localhost:11434' },
   { kind: 'lmstudio', label: 'LM Studio', needsKey: false, baseUrl: 'http://localhost:1234' },
   { kind: 'openai-compatible', label: 'OpenAI-compatible', needsKey: false, baseUrl: '' },
+  { kind: 'groq', label: 'Groq', needsKey: true, keyUrl: 'https://console.groq.com/keys' },
+  { kind: 'mistral', label: 'Mistral', needsKey: true, keyUrl: 'https://admin.mistral.ai/organization/api-keys' },
+  { kind: 'deepgram', label: 'Deepgram', needsKey: true, keyUrl: 'https://console.deepgram.com/' },
+  { kind: 'assemblyai', label: 'AssemblyAI', needsKey: true, keyUrl: 'https://www.assemblyai.com/app/api-keys' },
+  { kind: 'elevenlabs', label: 'ElevenLabs', needsKey: true, keyUrl: 'https://elevenlabs.io/app/settings/api-keys' },
 ];
 
 const EMPTY_PROVIDERS: ProviderConfig[] = [];
@@ -73,12 +81,6 @@ const PRESETS: Array<{ id: string; label: string; baseUrl: string; keyUrl: strin
     baseUrl: 'https://api.deepseek.com/v1',
     keyUrl: 'https://platform.deepseek.com/api_keys',
   },
-  {
-    id: 'mistral',
-    label: 'Mistral',
-    baseUrl: 'https://api.mistral.ai/v1',
-    keyUrl: 'https://admin.mistral.ai/organization/api-keys',
-  },
 ];
 
 /**
@@ -92,6 +94,21 @@ const CHOICES: Array<{ value: string; label: string }> = [
   ...PRESETS.map(p => ({ value: p.id, label: p.label })),
   ...KINDS.filter(k => !VENDORS.includes(k.kind)).map(k => ({ value: k.kind, label: k.label })),
 ];
+const USE_CHOICES: Array<{ value: ProviderUse; label: MessageKey }> = [
+  { value: 'chat', label: 'models.useChat' },
+  { value: 'transcribe', label: 'models.useTranscribe' },
+  { value: 'both', label: 'models.useBoth' },
+];
+
+/** The kind a menu choice adds; presets are OpenAI-compatible endpoints. */
+function kindOfChoice(choice: string): ProviderKind {
+  return PRESETS.some(p => p.id === choice) ? 'openai-compatible' : (choice as ProviderKind);
+}
+
+/** Whether a kind can be added for this use. */
+function kindFitsUse(kind: ProviderKind, use: ProviderUse): boolean {
+  return (use !== 'transcribe' || kindSupportsTranscription(kind)) && (use !== 'chat' || kindSupportsChat(kind));
+}
 
 function kindInfo(kind: ProviderKind) {
   return KINDS.find(k => k.kind === kind)!;
@@ -127,9 +144,9 @@ export function ProvidersSection() {
   const providers = useStorage(providersStorage, EMPTY_PROVIDERS);
   const settings = useStorage(settingsStorage, DEFAULT_SETTINGS);
 
-  const add = async (choice: string) => {
+  const add = async (choice: string, use: ProviderUse) => {
     const preset = PRESETS.find(p => p.id === choice);
-    const kind = preset ? 'openai-compatible' : (choice as ProviderKind);
+    const kind = kindOfChoice(choice);
     const info = kindInfo(kind);
     const provider: ProviderConfig = {
       id: newId(),
@@ -137,14 +154,17 @@ export function ProvidersSection() {
       name: preset?.label ?? info.label,
       baseUrl: preset?.baseUrl ?? info.baseUrl,
       models: [],
+      use,
     };
     await providersStorage.set(list => [...list, provider]);
   };
 
   const choices = providers.flatMap(p =>
-    p.models
-      .filter(m => !m.noToolCalling)
-      .map(m => ({ value: `${p.id}\u0000${m.name}`, label: `${p.name} · ${m.name}` })),
+    providerUses(p) === 'transcribe'
+      ? []
+      : p.models
+          .filter(m => !m.noToolCalling)
+          .map(m => ({ value: `${p.id}\u0000${m.name}`, label: `${p.name} · ${m.name}` })),
   );
   const current = settings.defaultModel
     ? `${settings.defaultModel.providerId}\u0000${settings.defaultModel.model}`
@@ -207,7 +227,7 @@ export function ProvidersSection() {
             ))}
           </ul>
         ) : null}
-        <AddProvider onAdd={choice => void add(choice)} />
+        <AddProvider onAdd={(choice, use) => void add(choice, use)} />
       </SettingsCard>
     </section>
   );
@@ -276,15 +296,24 @@ function WindowField({ model, providers }: { model: ModelRef; providers: Provide
  * "Add a provider": the menu of kinds and presets, then the button, centred under the providers and set apart from
  * the last one by more space.
  */
-function AddProvider({ onAdd }: { onAdd: (choice: string) => void }) {
-  const [choice, setChoice] = useState<string>(CHOICES[0].value);
+function AddProvider({ onAdd }: { onAdd: (choice: string, use: ProviderUse) => void }) {
+  const [use, setUse] = useState<ProviderUse>('chat');
+  const choices = CHOICES.filter(c => kindFitsUse(kindOfChoice(c.value), use));
+  const [choice, setChoice] = useState<string>(choices[0].value);
+  const current = choices.some(c => c.value === choice) ? choice : choices[0].value;
   return (
-    <div className="mt-4 flex items-center gap-8 self-center">
-      <ChoiceMenu label={t('models.addProvider')} choices={CHOICES} value={choice} onChoose={setChoice} />
+    <div className="mt-4 flex flex-wrap items-center gap-4 self-center">
+      <ChoiceMenu
+        label={t('models.use')}
+        choices={USE_CHOICES.map(u => ({ value: u.value, label: t(u.label) }))}
+        value={use}
+        onChoose={value => setUse(value as ProviderUse)}
+      />
+      <ChoiceMenu label={t('models.addProvider')} choices={choices} value={current} onChoose={setChoice} />
       <Button
         variant="primary"
         className="inline-flex items-center gap-1.5 border border-nb-accent"
-        onClick={() => onAdd(choice)}>
+        onClick={() => onAdd(current, use)}>
         <PlusIcon size={16} />
         {t('models.addProvider')}
       </Button>
@@ -479,6 +508,9 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
   const keys = useStorage(keysStorage, EMPTY_KEYS);
   const info = kindInfo(provider.kind);
   const local = LOCAL_KINDS.has(provider.kind) || provider.kind === 'openai-compatible';
+  const uses = providerUses(provider);
+  const hasChat = uses !== 'transcribe';
+  const hasTranscribe = uses !== 'chat';
   const [newModel, setNewModel] = useState('');
   const [listed, setListed] = useState<ModelList>({ models: [], hidden: [] });
   const [showAll, setShowAll] = useState(false);
@@ -583,10 +615,15 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
         {name && name !== info.label && !PRESETS.some(p => p.label === name) ? (
           <span className="text-sm text-nb-muted">{info.label}</span>
         ) : null}
+        <span className="text-xs text-nb-muted">
+          {t(uses === 'both' ? 'models.useBoth' : uses === 'chat' ? 'models.useChat' : 'models.useTranscribe')}
+        </span>
         <span className="flex-1" />
-        <Button onClick={testAll} disabled={testing || !provider.models.length}>
-          {testing ? t('models.testing') : t('models.test')}
-        </Button>
+        {hasChat ? (
+          <Button onClick={testAll} disabled={testing || !provider.models.length}>
+            {testing ? t('models.testing') : t('models.test')}
+          </Button>
+        ) : null}
         <button
           type="button"
           aria-label={t('models.removeProvider')}
@@ -617,6 +654,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
                 void keysStorage
                   .set(k => ({ ...k, [provider.id]: value }))
                   .then(() => {
+                    if (!hasChat) return;
                     // An OpenAI-compatible endpoint lists only once it has an address.
                     if (provider.kind !== 'openai-compatible' || provider.baseUrl) void fetchModels(value);
                     runTests(
@@ -664,63 +702,75 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
           </Line>
         ) : null}
         <ProxyFields provider={provider} />
-        <Line label={t('models.models')}>
-          {provider.models.length ? (
-            <ul className="mb-2 flex flex-wrap gap-2" aria-label={t('models.models')}>
-              {provider.models.map(m => (
-                <ModelChip
-                  key={m.name}
-                  model={m}
-                  result={results[m.name]}
-                  testing={testingModels.has(m.name)}
-                  onRemove={() =>
-                    void updateProvider(provider.id, { models: provider.models.filter(x => x.name !== m.name) })
-                  }
-                />
-              ))}
-            </ul>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-2">
-            <Input
-              aria-label={t('models.addModel')}
-              className="w-48"
-              value={newModel}
-              placeholder={t('models.modelNamePlaceholder')}
-              onChange={e => setNewModel(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter') void addModel(newModel);
-              }}
-            />
-            <Button onClick={() => void addModel(newModel)}>{t('common.add')}</Button>
-            <Select
-              aria-label={t('models.pickListed')}
-              className="w-48"
-              value=""
-              disabled={!listedChoices.length}
-              onChange={e => {
-                if (e.target.value) void addModel(e.target.value);
-              }}>
-              <option value="">{t('models.pickListed')}</option>
-              {listedChoices.map(n => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </Select>
-            <Button variant="ghost" onClick={() => void fetchModels()}>
-              {t('models.fetchModels')}
-            </Button>
-            {listing ? (
-              <span className="text-nb-muted">{t('models.listing')}</span>
-            ) : (
-              <ListedCount list={listed} showAll={showAll} onShowAll={() => setShowAll(true)} />
-            )}
-          </div>
-          {/* A name typed or picked is not kept until Add is pressed, which a user may not know. */}
-          {newModel.trim() && !provider.models.some(m => m.name === newModel.trim()) ? (
-            <p className="text-nb-muted">{t('models.addHint')}</p>
-          ) : null}
-        </Line>
+        {hasTranscribe && !hasChat ? (
+          <Line label={t('models.voiceModels')}>
+            <span className="text-sm text-nb-muted">
+              {voiceModelsFor(provider.kind)
+                .map(m => m.label)
+                .join(', ') || t('models.transcribeOnly')}
+            </span>
+            <span className="text-xs text-nb-muted">{t('models.transcribeCardHint')}</span>
+          </Line>
+        ) : null}
+        {hasChat ? (
+          <Line label={t('models.models')}>
+            {provider.models.length ? (
+              <ul className="mb-2 flex flex-wrap gap-2" aria-label={t('models.models')}>
+                {provider.models.map(m => (
+                  <ModelChip
+                    key={m.name}
+                    model={m}
+                    result={results[m.name]}
+                    testing={testingModels.has(m.name)}
+                    onRemove={() =>
+                      void updateProvider(provider.id, { models: provider.models.filter(x => x.name !== m.name) })
+                    }
+                  />
+                ))}
+              </ul>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                aria-label={t('models.addModel')}
+                className="w-48"
+                value={newModel}
+                placeholder={t('models.modelNamePlaceholder')}
+                onChange={e => setNewModel(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') void addModel(newModel);
+                }}
+              />
+              <Button onClick={() => void addModel(newModel)}>{t('common.add')}</Button>
+              <Select
+                aria-label={t('models.pickListed')}
+                className="w-48"
+                value=""
+                disabled={!listedChoices.length}
+                onChange={e => {
+                  if (e.target.value) void addModel(e.target.value);
+                }}>
+                <option value="">{t('models.pickListed')}</option>
+                {listedChoices.map(n => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </Select>
+              <Button variant="ghost" onClick={() => void fetchModels()}>
+                {t('models.fetchModels')}
+              </Button>
+              {listing ? (
+                <span className="text-nb-muted">{t('models.listing')}</span>
+              ) : (
+                <ListedCount list={listed} showAll={showAll} onShowAll={() => setShowAll(true)} />
+              )}
+            </div>
+            {/* A name typed or picked is not kept until Add is pressed, which a user may not know. */}
+            {newModel.trim() && !provider.models.some(m => m.name === newModel.trim()) ? (
+              <p className="text-nb-muted">{t('models.addHint')}</p>
+            ) : null}
+          </Line>
+        ) : null}
       </div>
       {listError ? (
         listError.originRefused ? (

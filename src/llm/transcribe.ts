@@ -1,7 +1,7 @@
-// Voice input through a transcription model: OpenAI's, Gemini's, or an OpenAI-compatible server's, called with the
-// user's key (optional for a local OpenAI-compatible server). The panel records a short clip and sends it here; the
-// text goes into the message box for the user to check and send. Knows nothing about browsers: the audio arrives as
-// bytes.
+// Voice input through a transcription model: OpenAI, Gemini, Deepgram, AssemblyAI, ElevenLabs, Groq, Mistral, or an
+// OpenAI-compatible server, called with the user's key (optional for a local server). The panel records a short clip
+// and sends it here; the text goes into the message box for the user to check and send. Knows nothing about browsers:
+// the audio arrives as bytes.
 import { createGoogle } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import { NoTranscriptGeneratedError, transcribe } from 'ai';
@@ -17,7 +17,29 @@ export interface VoiceModel {
 export const VOICE_MODELS: Partial<Record<ProviderKind, VoiceModel[]>> = {
   openai: [{ id: 'gpt-transcribe', label: 'GPT Transcribe' }],
   gemini: [{ id: 'gemini-3.5-transcribe', label: 'Gemini 3.5 Transcribe' }],
+  groq: [
+    { id: 'whisper-large-v3-turbo', label: 'Whisper Large v3 Turbo' },
+    { id: 'whisper-large-v3', label: 'Whisper Large v3' },
+  ],
+  mistral: [{ id: 'voxtral-mini-latest', label: 'Voxtral Mini' }],
+  deepgram: [
+    { id: 'nova-3', label: 'Nova 3' },
+    { id: 'nova-2', label: 'Nova 2' },
+  ],
+  assemblyai: [{ id: 'universal', label: 'Universal' }],
+  elevenlabs: [{ id: 'scribe_v1', label: 'Scribe' }],
 };
+
+/** Kinds whose voice models are a fixed list rather than fetched from `/models`. */
+const FIXED_VOICE_KINDS = new Set<ProviderKind>([
+  'openai',
+  'gemini',
+  'groq',
+  'mistral',
+  'deepgram',
+  'assemblyai',
+  'elevenlabs',
+]);
 
 export function voiceModelsFor(kind: ProviderKind): VoiceModel[] {
   return VOICE_MODELS[kind] ?? [];
@@ -50,15 +72,15 @@ function voiceModelLabel(id: string, entry: Record<string, unknown>): string {
 }
 
 /**
- * The voice models a provider offers. OpenAI and Gemini use their built-in lists; an OpenAI-compatible provider is
- * asked for its `/models` and its speech-to-text entries are kept. Throws with the server's status on failure.
+ * The voice models a provider offers. Kinds with built-in lists return them; an OpenAI-compatible provider is asked
+ * for its `/models` and its speech-to-text entries are kept. Throws with the server's status on failure.
  */
 export async function listProviderVoiceModels(
   spec: { kind: ProviderKind; apiKey?: string; baseUrl?: string },
   fetchFn: typeof fetch = fetch,
 ): Promise<VoiceModel[]> {
   const kind = spec.kind;
-  if (kind === 'openai' || kind === 'gemini') return voiceModelsFor(kind);
+  if (FIXED_VOICE_KINDS.has(kind)) return voiceModelsFor(kind);
   if (kind !== 'openai-compatible') return [];
   const base = openAICompatibleBaseUrl(kind, spec.baseUrl);
   if (!base) return [];
@@ -93,6 +115,8 @@ export interface TranscribeOptions {
   abortSignal?: AbortSignal;
   /** Custom fetch, used by tests to inspect requests. */
   fetch?: typeof fetch;
+  /** How long to wait between AssemblyAI job polls, in ms. */
+  pollMs?: number;
 }
 
 /**
@@ -140,6 +164,123 @@ export function languageOptions(kind: ProviderKind, language?: string): Record<s
   };
 }
 
+/** A short language code for APIs that take a plain ISO code. */
+
+async function failure(response: Response): Promise<Error> {
+  const text = (await response.text().catch(() => '')).trim();
+  let message = text;
+  try {
+    const parsed = JSON.parse(text) as {
+      err_msg?: string;
+      err?: { message?: string };
+      error?: { message?: string } | string;
+      message?: string;
+      detail?: string;
+    };
+    message =
+      parsed.err_msg ||
+      (typeof parsed.error === 'string' ? parsed.error : parsed.error?.message) ||
+      parsed.message ||
+      parsed.err?.message ||
+      parsed.detail ||
+      text;
+  } catch {
+    // Not JSON: keep the plain text.
+  }
+  return new Error(`${response.status} ${response.statusText}${message ? `: ${message}` : ''}`.trim());
+}
+
+/** Deepgram pre-recorded audio: POST /v1/listen with raw audio and `Authorization: Token`. */
+async function transcribeDeepgram(
+  spec: TranscriptionSpec,
+  audio: Uint8Array,
+  options: TranscribeOptions,
+): Promise<string> {
+  const params = new URLSearchParams({ model: spec.modelName, smart_format: 'true' });
+  if (options.language) params.set('language', options.language);
+  const root = spec.baseUrl?.trim().replace(/\/+$/, '') || 'https://api.deepgram.com';
+  const response = await (options.fetch ?? fetch)(`${root}/v1/listen?${params}`, {
+    method: 'POST',
+    headers: { Authorization: `Token ${spec.apiKey.trim()}`, 'Content-Type': 'audio/wav' },
+    body: audio as BodyInit,
+    signal: options.abortSignal,
+  });
+  if (!response.ok) throw await failure(response);
+  const body = (await response.json()) as {
+    results?: { channels?: Array<{ alternatives?: Array<{ transcript?: string }> }> };
+  };
+  return (body.results?.channels?.[0]?.alternatives?.[0]?.transcript ?? '').trim();
+}
+
+/** AssemblyAI: upload the audio, create a transcript job and poll until it finishes. */
+async function transcribeAssemblyAI(
+  spec: TranscriptionSpec,
+  audio: Uint8Array,
+  options: TranscribeOptions,
+): Promise<string> {
+  const send = options.fetch ?? fetch;
+  const headers = { Authorization: spec.apiKey.trim(), 'Content-Type': 'application/octet-stream' };
+  const root = spec.baseUrl?.trim().replace(/\/+$/, '') || 'https://api.assemblyai.com';
+  const uploaded = await send(`${root}/v2/upload`, {
+    method: 'POST',
+    headers,
+    body: audio as BodyInit,
+    signal: options.abortSignal,
+  });
+  if (!uploaded.ok) throw await failure(uploaded);
+  const { upload_url: audioUrl } = (await uploaded.json()) as { upload_url?: string };
+  if (!audioUrl) throw new Error('AssemblyAI did not return an upload URL.');
+  const jsonHeaders = { Authorization: spec.apiKey.trim(), 'Content-Type': 'application/json' };
+  const created = await send(`${root}/v2/transcript`, {
+    method: 'POST',
+    headers: jsonHeaders,
+    body: JSON.stringify({
+      audio_url: audioUrl,
+      speech_model: spec.modelName,
+      ...(options.language ? { language_code: options.language } : {}),
+    }),
+    signal: options.abortSignal,
+  });
+  if (!created.ok) throw await failure(created);
+  const { id } = (await created.json()) as { id?: string };
+  if (!id) throw new Error('AssemblyAI did not return a transcript id.');
+  const wait = options.pollMs ?? 1_000;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+    const polled = await send(`${root}/v2/transcript/${id}`, {
+      headers: { Authorization: spec.apiKey.trim() },
+      signal: options.abortSignal,
+    });
+    if (!polled.ok) throw await failure(polled);
+    const body = (await polled.json()) as { status?: string; text?: string; error?: string };
+    if (body.status === 'completed') return (body.text ?? '').trim();
+    if (body.status === 'error') throw new Error(`AssemblyAI transcription failed: ${body.error ?? 'unknown error'}`);
+  }
+  throw new Error('AssemblyAI transcription did not finish in time.');
+}
+
+/** ElevenLabs Scribe: multipart upload to /v1/speech-to-text. */
+async function transcribeElevenLabs(
+  spec: TranscriptionSpec,
+  audio: Uint8Array,
+  options: TranscribeOptions,
+): Promise<string> {
+  const form = new FormData();
+  form.append('model_id', spec.modelName);
+  if (options.language) form.append('language_code', options.language);
+  form.append('file', new Blob([audio.slice()], { type: 'audio/wav' }), 'audio.wav');
+  const root = spec.baseUrl?.trim().replace(/\/+$/, '') || 'https://api.elevenlabs.io';
+  const response = await (options.fetch ?? fetch)(`${root}/v1/speech-to-text`, {
+    method: 'POST',
+    headers: { 'xi-api-key': spec.apiKey.trim() },
+    body: form,
+    signal: options.abortSignal,
+  });
+  if (!response.ok) throw await failure(response);
+  const body = (await response.json()) as { text?: string };
+  return (body.text ?? '').trim();
+}
+
 /** Turns a recording into text with the chosen voice model: '' when nothing was heard. Throws the provider's error. */
 export async function transcribeAudio(
   spec: TranscriptionSpec,
@@ -147,16 +288,21 @@ export async function transcribeAudio(
   options: TranscribeOptions = {},
 ): Promise<string> {
   const { kind, modelName, apiKey } = spec;
+  if (kind === 'deepgram') return transcribeDeepgram(spec, audio, options);
+  if (kind === 'assemblyai') return transcribeAssemblyAI(spec, audio, options);
+  if (kind === 'elevenlabs') return transcribeElevenLabs(spec, audio, options);
   let model;
-  if (kind === 'openai' || kind === 'openai-compatible') {
+  if (kind === 'openai' || kind === 'openai-compatible' || kind === 'groq' || kind === 'mistral') {
     const baseURL = kind === 'openai' ? spec.baseUrl?.trim() || undefined : openAICompatibleBaseUrl(kind, spec.baseUrl);
     if (kind === 'openai-compatible' && !baseURL) throw new Error('openai-compatible needs a base URL');
+    if (!apiKey.trim() && kind !== 'openai-compatible') throw new Error(`${kind} needs an API key`);
     model = createOpenAI({
-      apiKey: apiKey?.trim() || 'not-needed',
+      apiKey: apiKey.trim() || 'not-needed',
       ...(baseURL ? { baseURL } : {}),
       fetch: options.fetch,
     }).transcription(modelName);
   } else if (kind === 'gemini') {
+    if (!apiKey.trim()) throw new Error('gemini needs an API key');
     const baseURL = spec.baseUrl?.trim() ? { baseURL: spec.baseUrl.trim() } : {};
     model = createGoogle({ apiKey, ...baseURL, fetch: options.fetch }).transcription(modelName);
   } else throw new Error(`${kind} has no voice models`);

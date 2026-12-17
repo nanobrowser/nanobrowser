@@ -77,7 +77,7 @@ function JevCard() {
         <input
           type="password"
           aria-label={t('data.jevKey')}
-          className="w-full max-w-sm rounded border border-nb-border bg-transparent px-2 py-1 text-sm text-nb-text"
+          className="w-full max-w-sm rounded border border-nb-border bg-transparent px-2 py-1 text-sm text-nb-fg"
           value={key}
           onChange={e => void keysStorage.set(k => ({ ...k, jev: e.target.value.trim() }))}
           placeholder="ts_..."
@@ -91,7 +91,7 @@ function JevCard() {
           max={0.99}
           step={0.05}
           aria-label={t('data.jevThreshold')}
-          className="w-20 rounded border border-nb-border bg-transparent px-2 py-1 text-sm text-nb-text"
+          className="w-20 rounded border border-nb-border bg-transparent px-2 py-1 text-sm text-nb-fg"
           value={settings.jevThreshold}
           onChange={e => save({ jevThreshold: Number(e.target.value) })}
         />
