@@ -119,9 +119,20 @@ function needsKey(provider: ProviderConfig): boolean {
   return kindInfo(provider.kind).needsKey || PRESETS.some(p => p.baseUrl === provider.baseUrl);
 }
 
-/** The page where a provider's key is made: its kind's, or its preset's, found by its address. */
+/**
+ * The page where a provider's key is made: its kind's, or its preset's, found by its address. None for an Anthropic card
+ * with an address of its own, whose key comes from that service, not from Anthropic.
+ */
 function keyUrlOf(provider: ProviderConfig): string | undefined {
+  if (provider.kind === 'anthropic' && provider.baseUrl?.trim()) return undefined;
   return kindInfo(provider.kind).keyUrl ?? PRESETS.find(p => p.baseUrl === provider.baseUrl)?.keyUrl;
+}
+
+/** The hint in a card's address field: the region for Bedrock, the address used when the field is empty for the others. */
+function addressPlaceholder(info: KindInfo): string {
+  if (info.kind === 'bedrock') return 'us-east-1';
+  if (info.kind === 'anthropic') return 'https://api.anthropic.com';
+  return info.baseUrl || 'http://localhost:8000/v1';
 }
 
 /** "Get an API key", a link to the provider's key page in a new tab. */
@@ -677,13 +688,14 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
             {keyUrl && !key ? <KeyLink href={keyUrl} /> : null}
           </Line>
         ) : null}
-        {local || provider.kind === 'bedrock' ? (
+        {/* Anthropic's address is optional: empty is Anthropic's own API, else a proxy or a service that speaks it. */}
+        {local || provider.kind === 'bedrock' || provider.kind === 'anthropic' ? (
           <Line label={provider.kind === 'bedrock' ? t('models.region') : t('models.baseUrl')}>
             <Input
               aria-label={provider.kind === 'bedrock' ? t('models.region') : t('models.baseUrl')}
               className="w-full sm:max-w-sm"
               value={provider.baseUrl ?? ''}
-              placeholder={provider.kind === 'bedrock' ? 'us-east-1' : info.baseUrl || 'http://localhost:8000/v1'}
+              placeholder={addressPlaceholder(info)}
               onChange={e => {
                 const baseUrl = e.target.value;
                 void providersStorage.set(list => list.map(p => (p.id === provider.id ? withBaseUrl(p, baseUrl) : p)));
@@ -691,6 +703,9 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
               onFocus={() => (urlAtFocus.current = provider.baseUrl ?? '')}
               onBlur={() => {
                 if (urlAtFocus.current !== null && urlAtFocus.current !== (provider.baseUrl ?? '')) {
+                  // Saving the key listed Anthropic's models from the old address, or failed there: list them again
+                  // from the new one, so its list and its refusal are the ones shown.
+                  if (provider.kind === 'anthropic' && key) void fetchModels();
                   runTests(
                     provider.models.map(m => m.name),
                     'add',
