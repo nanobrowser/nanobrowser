@@ -1,10 +1,15 @@
 // Version history: snapshots of settings, personas, saved notes and routines, stored in chrome.storage.local.
 // The worker records a snapshot after any of them changes; the user restores one in Settings → Data.
 import { createStorage } from './storage';
+import { listShortcuts, restoreShortcuts } from './shortcuts';
+import type { StoredShortcut } from './types';
 
 export const HISTORY_KEYS = ['nb.settings', 'nb.personas', 'nb.memory', 'nb.routines'] as const;
 export type HistoryKey = (typeof HISTORY_KEYS)[number];
-export type HistoryValues = Partial<Record<HistoryKey, unknown>>;
+export type HistoryValues = Partial<Record<HistoryKey, unknown>> & {
+  /** The shortcuts saved when the snapshot was taken. */
+  shortcuts?: StoredShortcut[];
+};
 
 export interface HistoryEntry {
   id: string;
@@ -26,6 +31,7 @@ export async function readSnapshot(): Promise<HistoryValues> {
   const stored = await globalThis.chrome?.storage.local.get([...HISTORY_KEYS]);
   const values: HistoryValues = {};
   for (const key of HISTORY_KEYS) if (stored?.[key] !== undefined) values[key] = stored[key];
+  values.shortcuts = await listShortcuts().catch(() => []);
   return values;
 }
 
@@ -51,8 +57,10 @@ export async function restoreSnapshot(entry: HistoryEntry): Promise<void> {
   const local = globalThis.chrome?.storage.local;
   if (!local) return;
   await recordSnapshot(await readSnapshot());
-  const present = Object.keys(entry.values) as HistoryKey[];
+  const present = HISTORY_KEYS.filter(key => key in entry.values);
   const missing = HISTORY_KEYS.filter(key => !present.includes(key));
-  if (present.length) await local.set(entry.values);
+  const { shortcuts, ...values } = entry.values;
+  if (present.length) await local.set(values);
   if (missing.length) await local.remove(missing);
+  if (shortcuts) await restoreShortcuts(shortcuts);
 }

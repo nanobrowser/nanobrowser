@@ -492,7 +492,7 @@
   "data.conversationsHint": "若要刪除單一對話，請使用側邊面板中的「最近的任務」。",
   "data.everything": "刪除所有資料",
   "data.history": "版本紀錄",
-  "data.historyHint": "設定、角色設定、已儲存的筆記和排程變更後儲存的快照。可以還原任何快照；快照中沒有的項目會回到預設值。",
+  "data.historyHint": "設定、角色設定、已儲存的筆記、排程和捷徑變更後儲存的快照。可以還原任何快照；快照中沒有的項目會回到預設值。",
   "data.historyEmpty": "還沒有版本。修改設定、角色設定、筆記或排程後會出現在這裡。",
   "data.historyRestore": "還原",
   "data.historyRestored": "已還原",

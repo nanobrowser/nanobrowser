@@ -193,6 +193,14 @@ function notify(): void {
 }
 
 /** Calls `listener` when shortcuts change in any of the extension's pages. */
+/** Puts saved shortcuts back as they were in a version-history snapshot. */
+export async function restoreShortcuts(list: StoredShortcut[]): Promise<void> {
+  const database = await db();
+  await database.clear('shortcuts');
+  for (const s of list) await database.put('shortcuts', s);
+  notify();
+}
+
 export function onShortcutsChanged(listener: () => void): () => void {
   if (typeof BroadcastChannel === 'undefined') return () => undefined;
   const channel = new BroadcastChannel(CHANNEL);
