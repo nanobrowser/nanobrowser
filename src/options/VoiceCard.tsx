@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { listProviderVoiceModels, openAICompatibleBaseUrl, voiceModelsFor } from '@src/llm';
 import type { VoiceModel } from '@src/llm';
-import { DEFAULT_SETTINGS, keysStorage, providersStorage, settingsStorage } from '@src/store/settings';
+import { DEFAULT_SETTINGS, keysStorage, providerUses, providersStorage, settingsStorage } from '@src/store/settings';
 import type { ProviderConfig } from '@src/store/settings';
 import { Select } from '@src/ui/components';
 import { SettingsCard, SettingsRow } from './SettingsCard';
@@ -24,7 +24,9 @@ export function VoiceCard() {
 
   useEffect(() => {
     let cancelled = false;
-    const targets = providers.filter(p => p.kind === 'openai-compatible' && openAICompatibleBaseUrl(p.kind, p.baseUrl));
+    const targets = providers.filter(
+      p => p.kind === 'openai-compatible' && providerUses(p) !== 'chat' && openAICompatibleBaseUrl(p.kind, p.baseUrl),
+    );
     void Promise.all(
       targets.map(async p => {
         try {
@@ -43,9 +45,10 @@ export function VoiceCard() {
   }, [providers, keys]);
 
   const usable = (p: ProviderConfig) =>
-    p.kind === 'openai-compatible'
+    providerUses(p) !== 'chat' &&
+    (p.kind === 'openai-compatible'
       ? !!openAICompatibleBaseUrl(p.kind, p.baseUrl)
-      : !!keys[p.id]?.trim() && voiceModelsFor(p.kind).length > 0;
+      : !!keys[p.id]?.trim() && voiceModelsFor(p.kind).length > 0);
   const choices = providers.filter(usable).flatMap(p => {
     const models = p.kind === 'openai-compatible' ? (remoteModels[p.id] ?? []) : voiceModelsFor(p.kind);
     return models.map(m => ({ value: `${p.id}\u0000${m.id}`, label: `${p.name} · ${m.label}` }));

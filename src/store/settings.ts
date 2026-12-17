@@ -1,5 +1,6 @@
 // Settings, provider configurations and API keys in chrome.storage.local. Keys sit under a key of their own: they
 // are never exported and never logged. The worker mirrors them to chrome.storage.sync while settings sync is on.
+import { kindSupportsChat, kindSupportsTranscription } from '../llm/providers';
 import type { ProviderKind } from '../llm/providers';
 import { resolveProfile } from '../llm/profiles';
 import type { LearntFacts } from '../llm/profiles';
@@ -134,14 +135,34 @@ export function learnt(model: ModelEntry): { fromApi?: LearntFacts; tested?: Lea
   return { ...(model.fromApi ? { fromApi: model.fromApi } : {}), ...(tested ? { tested } : {}) };
 }
 
+/** What a provider is added for: chat models, transcription, or both. Undefined means both where the kind allows. */
+export type ProviderUse = 'chat' | 'transcribe' | 'both';
+
 export interface ProviderConfig {
   id: string;
   kind: ProviderKind;
   name: string;
   baseUrl?: string;
   models: ModelEntry[];
+  /** What the user chose when adding it; undefined for providers saved before this choice existed. */
+  use?: ProviderUse;
   /** Proxy variables for this provider's calls: HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and NO_PROXY. */
   proxy?: ProxyEnv;
+}
+
+/** The uses a provider has: chosen, limited to what its kind supports. */
+export function providerUses(provider: Pick<ProviderConfig, 'kind' | 'use'>): ProviderUse {
+  const supportsChat = kindSupportsChat(provider.kind);
+  const supportsTranscribe = kindSupportsTranscription(provider.kind);
+  let chat = supportsChat && provider.use !== 'transcribe';
+  let transcribe = supportsTranscribe && provider.use !== 'chat';
+  // A choice the kind cannot do is ignored: the kind's own uses stand.
+  if (!chat && !transcribe) {
+    chat = supportsChat;
+    transcribe = supportsTranscribe;
+  }
+  if (chat && transcribe) return 'both';
+  return chat ? 'chat' : 'transcribe';
 }
 
 export const providersStorage = createStorage<ProviderConfig[]>('nb.providers', [], { liveUpdate: true });

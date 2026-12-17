@@ -4,7 +4,7 @@
 import { openAICompatibleBaseUrl } from '@src/llm/providers';
 import { voiceModelsFor } from '@src/llm/transcribe';
 import type { TranscriptionSpec } from '@src/llm/transcribe';
-import { findProvider } from '@src/store/settings';
+import { findProvider, providerUses } from '@src/store/settings';
 import type { ProviderConfig, Settings } from '@src/store/settings';
 
 /** A recording stops by itself after two minutes, and is then transcribed. */
@@ -25,6 +25,7 @@ export function voiceSetup(
   const provider = ref ? findProvider(providers, ref.providerId) : null;
   if (!ref || !provider) return null;
   const apiKey = keys[provider.id]?.trim() ?? '';
+  if (providerUses(provider) === 'chat') return null;
   if (provider.kind === 'openai-compatible') {
     if (!openAICompatibleBaseUrl(provider.kind, provider.baseUrl) || !ref.model) return null;
   } else if (!apiKey || !voiceModelsFor(provider.kind).some(m => m.id === ref.model)) {
