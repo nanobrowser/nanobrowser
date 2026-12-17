@@ -41,16 +41,27 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm zip
-      - name: Update the latest release
+      # Every build gets its own release and tag, marked latest once the asset is uploaded. Replacing an asset in one
+      # fixed release lets a download in progress mix the old digest with the new file, so an installer refuses it.
+      - name: Publish the latest build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           zip=$(ls dist-zip/*.zip)
+          short=${GITHUB_SHA::7}
+          tag="latest-${short}"
           notes="Rolling build of master at $GITHUB_SHA on $(date -u +%Y-%m-%d)."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release delete "$tag" --yes --cleanup-tag
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Nanobrowser latest build ($short)" --notes "$notes" --draft
+          gh release upload "$tag" "$zip"
+          gh release edit "$tag" --draft=false --latest
+          # Keep the five newest rolling builds; remove older ones and the old mutable latest release.
+          gh release list --limit 100 --json tagName --jq '.[].tagName' \
+            | { grep '^latest-' || true; } | tail -n +6 \
+            | while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
           if gh release view latest >/dev/null 2>&1; then
-            gh release edit latest --title "Nanobrowser latest build" --notes "$notes" --latest
-            gh release upload latest "$zip" --clobber
-          else
-            gh release create latest "$zip" --target "$GITHUB_SHA" --title "Nanobrowser latest build" --notes "$notes" --latest
+            gh release delete latest --yes --cleanup-tag
           fi
