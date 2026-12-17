@@ -30,6 +30,7 @@ import { Button, Input, Notice, Select } from '@src/ui/components';
 import { SettingsCard } from './SettingsCard';
 import { VoiceCard } from './VoiceCard';
 import { listProblem, saveTest, testModel, wholeTestOnAdd } from './model-test';
+import { formatHeaderLines, parseHeaderLines } from './headers';
 import { effortRow } from '@src/side-panel/ModelMenu';
 import { useStorage } from '@src/ui/hooks';
 import { CheckIcon, ChevronIcon, CloseIcon, EyeIcon, EyeOffIcon, PlusIcon, TrashIcon } from '@src/ui/icons';
@@ -501,6 +502,37 @@ function ProxyFields({ provider }: { provider: ProviderConfig }) {
   );
 }
 
+/** Extra HTTP headers as lines; saved on blur, and stored only when valid lines exist. */
+function HeadersField({ provider }: { provider: ProviderConfig }) {
+  const saved = formatHeaderLines(provider.headers);
+  const [draft, setDraft] = useState(saved);
+  useEffect(() => setDraft(saved), [saved]);
+  return (
+    <>
+      <textarea
+        aria-label={t('models.headers')}
+        rows={2}
+        className="w-full resize-y rounded-lg border border-nb-border bg-nb-bg px-2.5 py-1.5 font-mono text-sm focus:border-nb-accent focus:outline-none focus:ring-2 focus:ring-nb-accent/25 sm:max-w-sm"
+        placeholder={'X-Custom-Header: value'}
+        value={draft}
+        onChange={e => setDraft(e.target.value)}
+        onBlur={() => {
+          const headers = parseHeaderLines(draft);
+          if (formatHeaderLines(headers) === saved) return;
+          void providersStorage.set(list =>
+            list.map(p => {
+              if (p.id !== provider.id) return p;
+              const { headers: _old, ...rest } = p;
+              return headers ? { ...rest, headers } : rest;
+            }),
+          );
+        }}
+      />
+      <span className="text-xs text-nb-muted">{t('models.headersHint')}</span>
+    </>
+  );
+}
+
 function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
@@ -543,7 +575,12 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
     setListError(null);
     setListing(true);
     try {
-      const list = await listModels({ kind: provider.kind, apiKey, baseUrl: provider.baseUrl });
+      const list = await listModels({
+        kind: provider.kind,
+        apiKey,
+        baseUrl: provider.baseUrl,
+        ...(provider.headers && Object.keys(provider.headers).length ? { headers: provider.headers } : {}),
+      });
       if (asked !== listAsked.current) return;
       setListed(list);
       setShowAll(!list.models.length);
@@ -714,6 +751,11 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
                 urlAtFocus.current = null;
               }}
             />
+          </Line>
+        ) : null}
+        {provider.kind === 'openai-compatible' ? (
+          <Line label={t('models.headers')}>
+            <HeadersField provider={provider} />
           </Line>
         ) : null}
         <ProxyFields provider={provider} />

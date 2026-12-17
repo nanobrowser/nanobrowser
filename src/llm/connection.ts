@@ -322,7 +322,7 @@ async function bedrockEntries(
 
 /** The models a provider lists, split into the likely and the hidden. Throws with the server's message when the request fails. */
 export async function listModels(
-  spec: Pick<ModelSpec, 'kind' | 'apiKey' | 'baseUrl'>,
+  spec: Pick<ModelSpec, 'kind' | 'apiKey' | 'baseUrl' | 'headers'>,
   fetchFn: typeof fetch = fetch,
 ): Promise<ModelList> {
   const get = async (url: string, headers: Record<string, string> = {}) => {
@@ -386,7 +386,10 @@ export async function listModels(
         spec.kind === 'openai'
           ? spec.baseUrl || 'https://api.openai.com/v1'
           : openAICompatibleBaseUrl(spec.kind, spec.baseUrl);
-      const body = await get(`${base}/models`, spec.apiKey ? { authorization: `Bearer ${spec.apiKey}` } : {});
+      const body = await get(`${base}/models`, {
+        ...(spec.headers ?? {}),
+        ...(spec.apiKey ? { authorization: `Bearer ${spec.apiKey}` } : {}),
+      });
       entries = ((body.data as ListEntry[]) ?? [])
         .map((m): [string, ListEntry] => [String(m.id), m])
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));

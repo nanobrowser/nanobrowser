@@ -579,5 +579,7 @@
   "general.pauseOnInputHint": "代理程式工作時，如果您在頁面中點擊、輸入或捲動，執行會暫停。按「繼續」即可恢復。",
   "general.decisionModel": "快速決策模型",
   "general.decisionModelHint": "一個成本較低的模型，在每一步後檢查任務是否已完成。如果它回答是，代理程式會直接回答而不再執行動作。開啟 Jev 快速模式時優先使用 Jev。",
-  "general.decisionModelNone": "無"
+  "general.decisionModelNone": "無",
+  "models.headers": "自訂標頭",
+  "models.headersHint": "選填，每行一個「名稱: 值」。每次向此伺服器傳送請求時都會附帶。"
 }

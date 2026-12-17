@@ -87,7 +87,7 @@ export function factsFrom(record: Json): ApiFacts {
  * not in the answer.
  */
 export async function readModelInfo(
-  spec: Pick<ModelSpec, 'kind' | 'modelName' | 'apiKey' | 'baseUrl'>,
+  spec: Pick<ModelSpec, 'kind' | 'modelName' | 'apiKey' | 'baseUrl' | 'headers'>,
   fetchFn: typeof fetch = fetch,
 ): Promise<ApiFacts | null> {
   const get = async (url: string, init?: RequestInit): Promise<Json | null> => {
@@ -152,7 +152,12 @@ export async function readModelInfo(
       const base = openAICompatibleBaseUrl(kind, spec.baseUrl);
       if (!base) return null;
       record = fromList(
-        await get(`${base}/models`, spec.apiKey ? { headers: { authorization: `Bearer ${spec.apiKey}` } } : undefined),
+        await get(`${base}/models`, {
+          headers: {
+            ...(spec.headers ?? {}),
+            ...(spec.apiKey ? { authorization: `Bearer ${spec.apiKey}` } : {}),
+          },
+        }),
       );
     }
   }

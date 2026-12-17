@@ -579,5 +579,7 @@
   "general.pauseOnInputHint": "智能体工作时，如果您在页面中点击、输入或滚动，运行会暂停。按“继续”即可恢复。",
   "general.decisionModel": "快速决策模型",
   "general.decisionModelHint": "一个开销较低的模型，在每一步后检查任务是否已完成。如果它回答是，智能体会直接回答而不再执行操作。开启 Jev 快速模式时优先使用 Jev。",
-  "general.decisionModelNone": "无"
+  "general.decisionModelNone": "无",
+  "models.headers": "自定义请求头",
+  "models.headersHint": "可选，每行一个“名称: 值”。每次向此服务器发送请求时都会附带。"
 }
