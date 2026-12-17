@@ -11,7 +11,7 @@ Nanobrowser is licensed under the Apache License 2.0. All source code is public 
 ## What stays in your browser
 
 - Nanobrowser runs entirely in your browser. There is no Nanobrowser server, and no account.
-- Your conversations, attachments, saved shortcuts, saved routines, saved memory notes, custom instructions, site settings and other settings are stored locally in your browser.
+- Your conversations, attachments, saved shortcuts, saved routines, saved memory notes, personas, custom instructions, site settings and other settings are stored locally in your browser.
 - Your logins and cookies never leave your browser through Nanobrowser.
 - The values of password, payment-card and one-time-code fields are hidden from the AI model.
 
@@ -36,7 +36,7 @@ When you remove Nanobrowser, Chrome opens a short optional Google Form that asks
 
 To work, Nanobrowser sends data directly from your browser to the AI providers you set up, and only to them:
 
-- **Your model provider** (for example Anthropic, OpenAI, Google, OpenRouter, or a local server such as Ollama): your messages, your attachments, your saved memory notes and custom instructions, the content of the tabs the agent works in, and, for models that can see images, screenshots of those tabs.
+- **Your model provider** (for example Anthropic, OpenAI, Google, OpenRouter, or a local server such as Ollama): your messages, your attachments, your saved memory notes, personas and custom instructions, the content of the tabs the agent works in, and, for models that can see images, screenshots of those tabs.
 - **Your voice model provider** (OpenAI, Google, or the OpenAI-compatible server you configure), only if you turn on voice input: the audio of each recording. Recordings are not kept.
 
 How these providers handle your data is governed by their own privacy policies. If you use a local model, the data stays on your computer.
