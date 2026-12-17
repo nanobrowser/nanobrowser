@@ -100,6 +100,13 @@ export function GeneralSection() {
       <h2 className="sr-only">{t('settings.nav.general')}</h2>
       <SettingsCard title={t('general.agent')} className="flex flex-col gap-6">
         <ModeSelect />
+        <SettingsRow label={t('general.dryRun')} description={t('general.dryRunHint')}>
+          <Switch
+            aria-label={t('general.dryRun')}
+            checked={settings.dryRun}
+            onChange={on => void settingsStorage.set(s => ({ ...s, dryRun: on }))}
+          />
+        </SettingsRow>
         <SettingsRow label={t('general.guideMode')} description={t('general.guideModeHint')}>
           <Switch
             aria-label={t('general.guideMode')}

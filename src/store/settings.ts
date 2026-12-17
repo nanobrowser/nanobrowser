@@ -44,6 +44,8 @@ export interface Settings {
   syncSettings: boolean;
   /** Compact observations and tool output, and save the trimmed text for read_tool_output. */
   tokenSaver: boolean;
+  /** Dry run: the agent previews page actions and changes nothing. */
+  dryRun: boolean;
   /** Guide-only mode: the agent shows and highlights steps for the user and does not act on pages. */
   guideMode: boolean;
   /** Jev fast mode: ask TypeSafe Jev before a turn whether the task is already finished. Needs a Jev key. */
@@ -71,6 +73,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pageBorder: true,
   syncSettings: true,
   tokenSaver: false,
+  dryRun: false,
   guideMode: false,
   jevEnabled: false,
   jevThreshold: 0.85,

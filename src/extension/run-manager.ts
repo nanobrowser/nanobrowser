@@ -1423,6 +1423,7 @@ export class RunManager {
             persona: persona ? { name: persona.name, instructions: persona.instructions } : undefined,
             tokenSaver: settings.tokenSaver,
             guideMode: settings.guideMode,
+            dryRun: settings.dryRun,
           }),
           tools,
           mode: () => this.#modes.get(conversationId) ?? conversation.mode,
@@ -1432,6 +1433,7 @@ export class RunManager {
           emit: event => this.emit(conversationId, event),
           turnCap: settings.turnCap,
           tokenSaver: settings.tokenSaver,
+          dryRun: settings.dryRun,
           ...(settings.guideMode ? { guide: (call: ToolCallRequest) => showGuide(session, call) } : {}),
           ...(jevKey
             ? {

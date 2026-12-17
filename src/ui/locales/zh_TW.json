@@ -562,5 +562,7 @@
   "notice.imagesDropped": "此模型不接受圖片；將不使用圖片繼續。",
   "notice.stopped": "已停止 · 接下來要 Nanobrowser 做什麼？",
   "general.guideMode": "僅引導模式",
-  "general.guideModeHint": "代理程式不會操作頁面。它會在頁面上醒目顯示下一步，並告訴您該怎麼做。"
+  "general.guideModeHint": "代理程式不會操作頁面。它會在頁面上醒目顯示下一步，並告訴您該怎麼做。",
+  "general.dryRun": "試運行（預覽操作）",
+  "general.dryRunHint": "代理程式只規劃頁面操作並告訴您它會做什麼，不會變更任何內容。"
 }
