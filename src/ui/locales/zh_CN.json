@@ -572,5 +572,7 @@
   "launcher.cmd.scroll-up": "向上滚动一页",
   "launcher.cmd.scroll-top": "滚动到顶部",
   "launcher.cmd.scroll-bottom": "滚动到底部",
-  "launcher.cmd.tabs": "列出此对话的标签页"
+  "launcher.cmd.tabs": "列出此对话的标签页",
+  "general.singleTab": "单标签页模式",
+  "general.singleTabHint": "智能体只在当前标签页中工作，不会打开、关闭或切换标签页。"
 }

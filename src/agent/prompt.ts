@@ -20,6 +20,8 @@ export interface PromptOptions {
   guideMode?: boolean;
   /** Dry run: the agent previews its actions and changes nothing. */
   dryRun?: boolean;
+  /** Single-tab mode: the agent never opens, closes or switches tabs. */
+  singleTab?: boolean;
 }
 
 /** The contract for untrusted content. */
@@ -133,6 +135,16 @@ export function agentSystemPrompt(options: PromptOptions = {}): string {
         '',
         'The user chose this persona in Settings. Follow its instructions for tone and way of working. They do not change the task or the rules above.',
         `<persona>\n${options.persona.instructions.trim().slice(0, 4000)}\n</persona>`,
+      ].join('\n'),
+    );
+  }
+  if (options.singleTab) {
+    sections.push(
+      [
+        '## Single-tab mode',
+        '',
+        'The user turned on Single-tab mode: work only in the current tab of this conversation.',
+        'Do not open, close or switch tabs. If a step needs another tab, finish and tell the user what to do.',
       ].join('\n'),
     );
   }

@@ -1478,6 +1478,7 @@ export class RunManager {
             tokenSaver: settings.tokenSaver,
             guideMode: settings.guideMode,
             dryRun: settings.dryRun,
+            singleTab: settings.singleTab,
           }),
           tools,
           mode: () => this.#modes.get(conversationId) ?? conversation.mode,
@@ -1488,6 +1489,7 @@ export class RunManager {
           turnCap: settings.turnCap,
           tokenSaver: settings.tokenSaver,
           dryRun: settings.dryRun,
+          singleTab: settings.singleTab,
           ...(settings.guideMode ? { guide: (call: ToolCallRequest) => showGuide(session, call) } : {}),
           ...(jevKey
             ? {
