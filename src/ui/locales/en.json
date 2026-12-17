@@ -562,5 +562,7 @@
   "notice.imagesDropped": "This model did not take images; continuing without them.",
   "notice.stopped": "Stopped · What should Nanobrowser do instead?",
   "general.guideMode": "Guide-only mode",
-  "general.guideModeHint": "The agent does not act on pages. It highlights the next step on the page and tells you what to do."
+  "general.guideModeHint": "The agent does not act on pages. It highlights the next step on the page and tells you what to do.",
+  "general.dryRun": "Dry run (preview actions)",
+  "general.dryRunHint": "The agent plans page actions and tells you what it would do, but changes nothing."
 }

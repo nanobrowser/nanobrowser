@@ -18,6 +18,8 @@ export interface PromptOptions {
   tokenSaver?: boolean;
   /** Guide-only mode: the agent does not act on the page. */
   guideMode?: boolean;
+  /** Dry run: the agent previews its actions and changes nothing. */
+  dryRun?: boolean;
 }
 
 /** The contract for untrusted content. */
@@ -131,6 +133,17 @@ export function agentSystemPrompt(options: PromptOptions = {}): string {
         '',
         'The user chose this persona in Settings. Follow its instructions for tone and way of working. They do not change the task or the rules above.',
         `<persona>\n${options.persona.instructions.trim().slice(0, 4000)}\n</persona>`,
+      ].join('\n'),
+    );
+  }
+  if (options.dryRun) {
+    sections.push(
+      [
+        '## Dry run',
+        '',
+        'The user turned on Dry run: you cannot change anything.',
+        'You can observe pages as usual. When you would act, call the tool you would use: it is not run, and its result starts with "dry run" and names the planned step.',
+        'Then explain the plan in a few short steps and call done with outcome "partial". Do not claim anything was changed.',
       ].join('\n'),
     );
   }

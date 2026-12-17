@@ -72,6 +72,8 @@ export interface LoopOptions {
   turnCap: number;
   /** Compact tool results and keep the rest for read_tool_output. */
   tokenSaver?: boolean;
+  /** Dry run: page actions are not dispatched; the model gets a preview line for each. */
+  dryRun?: boolean;
   /** Guide-only mode: page actions are not dispatched; this shows the step to the user and returns the line for the model. */
   guide?: (call: ToolCallRequest, kind: ToolKind) => Promise<string>;
   /** Jev fast mode: when \`shouldFinish\` says yes, the turn offers only \`done\`. */
@@ -1139,6 +1141,14 @@ export class AgentLoop {
             `guide mode: nothing was dispatched. The step is: ${step}. Tell the user to do this step in one short sentence, then call done with outcome "partial".`,
         );
       outcome = { call, kind, text, isError: false };
+    } else if (this.options.dryRun && (kind === 'mutate' || kind === 'state')) {
+      // Dry run: nothing is dispatched; the model explains the planned step instead.
+      outcome = {
+        call,
+        kind,
+        text: `dry run: nothing was dispatched. Planned step: ${describeAction(call.toolName, args)}. This is a preview for the user: explain the plan and call done with outcome "partial". Do not claim anything was changed.`,
+        isError: false,
+      };
     } else if (call.toolName === 'done') {
       outcome = await this.#judgeDone(call, kind, args);
     } else if (call.toolName === 'upload') {
