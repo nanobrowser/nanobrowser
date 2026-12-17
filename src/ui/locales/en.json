@@ -572,5 +572,7 @@
   "launcher.cmd.scroll-up": "Scroll up one page",
   "launcher.cmd.scroll-top": "Scroll to the top",
   "launcher.cmd.scroll-bottom": "Scroll to the bottom",
-  "launcher.cmd.tabs": "List this conversation's tabs"
+  "launcher.cmd.tabs": "List this conversation's tabs",
+  "general.singleTab": "Single-tab mode",
+  "general.singleTabHint": "The agent works only in the current tab and never opens, closes or switches tabs."
 }

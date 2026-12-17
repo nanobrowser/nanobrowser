@@ -572,5 +572,7 @@
   "launcher.cmd.scroll-up": "向上捲動一頁",
   "launcher.cmd.scroll-top": "捲動到頂部",
   "launcher.cmd.scroll-bottom": "捲動到底部",
-  "launcher.cmd.tabs": "列出此對話的分頁"
+  "launcher.cmd.tabs": "列出此對話的分頁",
+  "general.singleTab": "單分頁模式",
+  "general.singleTabHint": "代理程式只在目前分頁中工作，不會開啟、關閉或切換分頁。"
 }

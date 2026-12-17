@@ -74,6 +74,8 @@ export interface LoopOptions {
   tokenSaver?: boolean;
   /** Dry run: page actions are not dispatched; the model gets a preview line for each. */
   dryRun?: boolean;
+  /** Single-tab mode: the agent may not open, close or switch tabs. */
+  singleTab?: boolean;
   /** Guide-only mode: page actions are not dispatched; this shows the step to the user and returns the line for the model. */
   guide?: (call: ToolCallRequest, kind: ToolKind) => Promise<string>;
   /** Jev fast mode: when \`shouldFinish\` says yes, the turn offers only \`done\`. */
@@ -534,6 +536,14 @@ export class AgentLoop {
       return { call, kind, isError: true, text: `error: ${call.toolName} is not available in this run.` };
     }
     const args = (call.input ?? {}) as Record<string, unknown>;
+    if (this.options.singleTab && call.toolName === 'tabs' && args.action !== 'list') {
+      return {
+        call,
+        kind,
+        isError: true,
+        text: "refused: single-tab mode is on; work only in this conversation's current tab. Do not open, close or switch tabs.",
+      };
+    }
     if (call.toolName === 'tabs' && args.action === 'close') {
       const tabId = (args.tabId as number | undefined) ?? this.#activeTab;
       if (this.#debt.some(d => d.state === 'open' && d.tabId === tabId)) {
