@@ -260,6 +260,11 @@ export function Composer({
       settings: 'providers',
     });
 
+  // Focus the message box when the panel opens, so the user can type at once; it waits until a model is set up.
+  useEffect(() => {
+    if (!noModel) input.current?.focus();
+  }, [noModel]);
+
   useEffect(() => {
     if (voice !== 'recording') return;
     setSeconds(0);
