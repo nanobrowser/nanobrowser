@@ -522,7 +522,8 @@ function HeadersField({ provider }: { provider: ProviderConfig }) {
           void providersStorage.set(list =>
             list.map(p => {
               if (p.id !== provider.id) return p;
-              const { headers: _old, ...rest } = p;
+              const rest = { ...p };
+              delete rest.headers;
               return headers ? { ...rest, headers } : rest;
             }),
           );
