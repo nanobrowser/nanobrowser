@@ -42,16 +42,7 @@ export const PAY_WORDS = vocabulary(
  * nearby (facts.money) or the URL path names a payment or checkout context.
  */
 export const PAY_WORDS_CONTEXTUAL = vocabulary(
-  [
-    'buy',
-    'buy now',
-    'place order',
-    'place the order',
-    'order now',
-    'complete order',
-    'book now',
-    'subscribe',
-  ],
+  ['buy', 'buy now', 'place order', 'place the order', 'order now', 'complete order', 'book now', 'subscribe'],
   ['下单', '订阅'],
 );
 
@@ -152,7 +143,10 @@ function byName(name: string, money: string, url?: string): Classification | nul
   // Contextual pay words require a money amount nearby or a checkout URL to avoid false positives on
   // inquiry, listing, and subscription-preview pages (see: github.com/nanobrowser/nanobrowser/issues/383).
   if (PAY_WORDS_CONTEXTUAL.test(name) && (money || onCheckoutPage(url)))
-    return { category: 'pay', reason: `the name ${quote(name)} is payment vocabulary with ${money ? `amount ${quote(money, 40)}` : 'a checkout URL'}` };
+    return {
+      category: 'pay',
+      reason: `the name ${quote(name)} is payment vocabulary with ${money ? `amount ${quote(money, 40)}` : 'a checkout URL'}`,
+    };
   // Grant before submit, so a consent form's submit button is a grant.
   if (GRANT_WORDS.test(name)) return { category: 'grant', reason: `the name ${quote(name)} grants access` };
   if (AFFIRMATIVE.test(name.trim()) && onConsentPage(url)) {

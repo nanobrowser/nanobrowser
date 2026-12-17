@@ -80,7 +80,9 @@ describe('sensitivity classifier', () => {
     // A default button that is not disabled submits, and its name decides the category.
     // 'Place order' is contextual: requires money nearby to be pay, otherwise submit.
     expect(enter({ form: form({ defaultButton: { name: 'Place order', disabled: false } }) })).toBe('submit');
-    expect(enter({ money: '$50', form: form({ defaultButton: { name: 'Place order', disabled: false } }) })).toBe('pay');
+    expect(enter({ money: '$50', form: form({ defaultButton: { name: 'Place order', disabled: false } }) })).toBe(
+      'pay',
+    );
     expect(enter({ form: form({ defaultButton: { name: 'Delete account', disabled: false } }) })).toBe('delete');
     expect(enter({ form: form() })).toBe('submit');
     // A disabled default button: Enter does not submit.
