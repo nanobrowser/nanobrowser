@@ -71,3 +71,40 @@ describe('withSlot', () => {
     expect(await next).toBe('next');
   });
 });
+
+describe('withSlot aborted callers', () => {
+  it('refuses an already aborted signal without running the request', async () => {
+    let started = false;
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      withSlot(
+        'pre-aborted',
+        1,
+        async () => {
+          started = true;
+        },
+        controller.signal,
+      ),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(started).toBe(false);
+  });
+
+  it('treats a non-positive or invalid limit as one slot', async () => {
+    const order: string[] = [];
+    const release = Promise.withResolvers<void>();
+    const first = withSlot('bad-limit', 0, async () => {
+      order.push('first');
+      await release.promise;
+    });
+    const second = withSlot('bad-limit', Number.NaN, async () => {
+      order.push('second');
+    });
+    await Promise.resolve();
+    expect(order).toEqual(['first']);
+    release.resolve();
+    await first;
+    await second;
+    expect(order).toEqual(['first', 'second']);
+  });
+});

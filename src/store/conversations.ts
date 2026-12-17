@@ -60,7 +60,7 @@ export async function getConversation(id: string): Promise<Conversation | undefi
 export async function listConversations(query?: string): Promise<Conversation[]> {
   const all = await (await db()).getAllFromIndex('conversations', 'updatedAt');
   const q = query?.trim().toLowerCase();
-  return all.reverse().filter(c => !q || c.title.toLowerCase().includes(q));
+  return all.reverse().filter(c => !q || (c.title ?? '').toLowerCase().includes(q));
 }
 
 export async function updateConversation(

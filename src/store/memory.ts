@@ -13,7 +13,25 @@ export const MEMORY_TEXT_MAX = 500;
 /** The most notes kept at once. */
 export const MEMORY_COUNT_MAX = 50;
 
-export const memoryStorage = createStorage<MemoryNote[]>('nb.memory', [], { liveUpdate: true });
+export const memoryStorage = createStorage<MemoryNote[]>('nb.memory', [], {
+  liveUpdate: true,
+  merge: stored =>
+    Array.isArray(stored)
+      ? stored
+          .filter(
+            (n): n is MemoryNote =>
+              !!n &&
+              typeof n === 'object' &&
+              typeof (n as MemoryNote).id === 'string' &&
+              typeof (n as MemoryNote).text === 'string',
+          )
+          .map(n => ({
+            id: n.id,
+            text: n.text,
+            createdAt: typeof n.createdAt === 'string' ? n.createdAt : new Date(0).toISOString(),
+          }))
+      : [],
+});
 
 /** Checks a note from the agent before it is saved, with the note's text cleaned of extra spaces. */
 export function checkMemory(

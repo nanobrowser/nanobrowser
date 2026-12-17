@@ -9,9 +9,14 @@ export interface InstantCommand {
 
 function urlFromText(text: string): string | undefined {
   const raw = text.trim();
-  if (!raw) return undefined;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return raw;
-  return `https://${raw}`;
+  if (!raw || /\s/.test(raw)) return undefined;
+  const candidate = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? candidate : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -38,7 +43,7 @@ export function parseInstantCommand(text: string): InstantCommand | null {
       return {
         tool: 'tabs',
         args: { action: 'open', ...(url ? { url } : {}), intent: 'user command' },
-        label: url ? 'Open a new tab' : 'Open a new tab',
+        label: 'Open a new tab',
       };
     }
     case 'open': {

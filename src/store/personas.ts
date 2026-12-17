@@ -20,7 +20,26 @@ export const PERSONA_TEXT_MAX = 4000;
 export const personasStorage = createStorage<PersonaBook>(
   'nb.personas',
   { activeId: null, items: [] },
-  { liveUpdate: true },
+  {
+    liveUpdate: true,
+    merge: stored => {
+      if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return { activeId: null, items: [] };
+      const book = stored as Partial<PersonaBook>;
+      const items = Array.isArray(book.items)
+        ? book.items.filter(
+            (p): p is Persona =>
+              !!p &&
+              typeof p === 'object' &&
+              typeof (p as Persona).id === 'string' &&
+              typeof (p as Persona).name === 'string' &&
+              typeof (p as Persona).instructions === 'string',
+          )
+        : [];
+      const activeId =
+        typeof book.activeId === 'string' && items.some(p => p.id === book.activeId) ? book.activeId : null;
+      return { activeId, items };
+    },
+  },
 );
 
 /** Why a persona cannot be saved, or null. Messages are i18n keys for the editor. */

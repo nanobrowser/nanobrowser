@@ -51,6 +51,13 @@ describe('isDue', () => {
   it('does not run a disabled routine', () => {
     expect(isDue({ ...base, enabled: false, everyMinutes: 60 }, now)).toBe(false);
   });
+
+  it('treats a bad last-run date as never run, and ignores bad schedules', () => {
+    expect(isDue({ ...base, everyMinutes: 60, lastRunAt: 'not-a-date' }, now)).toBe(true);
+    expect(isDue({ ...base, everyMinutes: 0 }, now)).toBe(false);
+    expect(isDue({ ...base, everyMinutes: Number.NaN }, now)).toBe(false);
+    expect(isDue({ ...base, dailyAt: '99:99' }, now)).toBe(false);
+  });
 });
 
 describe('nextRun', () => {
@@ -64,5 +71,8 @@ describe('nextRun', () => {
     expect(nextRun({ ...base, dailyAt: '09:00' }, now)).toEqual(new Date(2026, 0, 11, 9, 0, 0));
     expect(nextRun({ ...base, dailyAt: '11:00' }, now)).toEqual(new Date(2026, 0, 10, 11, 0, 0));
     expect(nextRun({ ...base, enabled: false, everyMinutes: 60 }, now)).toBeNull();
+    expect(nextRun({ ...base, everyMinutes: 60, lastRunAt: 'not-a-date' }, now)).toEqual(now);
+    expect(nextRun({ ...base, everyMinutes: 0 }, now)).toBeNull();
+    expect(nextRun({ ...base, dailyAt: '99:99' }, now)).toBeNull();
   });
 });

@@ -20,7 +20,22 @@ export interface HistoryEntry {
 /** How many versions are kept; older ones drop off. */
 export const HISTORY_MAX = 20;
 
-export const historyStorage = createStorage<HistoryEntry[]>('nb.history', [], { liveUpdate: true });
+export const historyStorage = createStorage<HistoryEntry[]>('nb.history', [], {
+  liveUpdate: true,
+  merge: stored =>
+    Array.isArray(stored)
+      ? stored.filter(
+          (e): e is HistoryEntry =>
+            !!e &&
+            typeof e === 'object' &&
+            typeof (e as HistoryEntry).id === 'string' &&
+            typeof (e as HistoryEntry).at === 'string' &&
+            !!e.values &&
+            typeof e.values === 'object' &&
+            !Array.isArray(e.values),
+        )
+      : [],
+});
 
 export function sameValues(a: HistoryValues, b: HistoryValues): boolean {
   return JSON.stringify(a) === JSON.stringify(b);

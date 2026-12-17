@@ -24,7 +24,21 @@ export type RoutineDraft = Pick<Routine, 'name' | 'prompt' | 'startUrl' | 'every
 /** The longest interval: seven days. */
 export const EVERY_MAX = 7 * 24 * 60;
 
-export const routinesStorage = createStorage<Routine[]>('nb.routines', [], { liveUpdate: true });
+export const routinesStorage = createStorage<Routine[]>('nb.routines', [], {
+  liveUpdate: true,
+  merge: stored =>
+    Array.isArray(stored)
+      ? stored.filter(
+          (r): r is Routine =>
+            !!r &&
+            typeof r === 'object' &&
+            typeof (r as Routine).id === 'string' &&
+            typeof (r as Routine).name === 'string' &&
+            typeof (r as Routine).prompt === 'string' &&
+            typeof (r as Routine).enabled === 'boolean',
+        )
+      : [],
+});
 
 /** Why a routine cannot be saved, or null. Messages are i18n keys for the editor. */
 export function checkRoutine(
@@ -44,16 +58,29 @@ export function checkRoutine(
 }
 
 /** Whether a routine should run now, given its last run. */
+function lastRun(routine: Routine): Date | null {
+  if (!routine.lastRunAt) return null;
+  const last = new Date(routine.lastRunAt);
+  return Number.isFinite(last.getTime()) ? last : null;
+}
+
+function dailyTime(value: string | undefined): [number, number] | null {
+  if (!value || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
+  const [hour, minute] = value.split(':').map(Number);
+  return [hour, minute];
+}
+
 export function isDue(routine: Routine, now: Date): boolean {
   if (!routine.enabled) return false;
-  const last = routine.lastRunAt ? new Date(routine.lastRunAt) : null;
+  const last = lastRun(routine);
   if (routine.everyMinutes !== undefined) {
+    if (!Number.isFinite(routine.everyMinutes) || routine.everyMinutes <= 0) return false;
     return !last || now.getTime() - last.getTime() >= routine.everyMinutes * 60_000;
   }
-  if (routine.dailyAt) {
-    const [hour, minute] = routine.dailyAt.split(':').map(Number);
+  const at = dailyTime(routine.dailyAt);
+  if (at) {
     const today = new Date(now);
-    today.setHours(hour, minute, 0, 0);
+    today.setHours(at[0], at[1], 0, 0);
     return now.getTime() >= today.getTime() && (!last || last.getTime() < today.getTime());
   }
   return false;
@@ -63,13 +90,15 @@ export function isDue(routine: Routine, now: Date): boolean {
 export function nextRun(routine: Routine, now: Date): Date | null {
   if (!routine.enabled) return null;
   if (routine.everyMinutes !== undefined) {
-    if (!routine.lastRunAt) return now;
-    return new Date(new Date(routine.lastRunAt).getTime() + routine.everyMinutes * 60_000);
+    if (!Number.isFinite(routine.everyMinutes) || routine.everyMinutes <= 0) return null;
+    const last = lastRun(routine);
+    if (!last) return now;
+    return new Date(last.getTime() + routine.everyMinutes * 60_000);
   }
-  if (!routine.dailyAt) return null;
-  const [hour, minute] = routine.dailyAt.split(':').map(Number);
+  const at = dailyTime(routine.dailyAt);
+  if (!at) return null;
   const next = new Date(now);
-  next.setHours(hour, minute, 0, 0);
+  next.setHours(at[0], at[1], 0, 0);
   if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 1);
   return next;
 }

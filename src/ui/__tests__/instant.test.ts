@@ -30,6 +30,19 @@ describe('instant commands', () => {
     expect(parseInstantCommand('/open')).toBeNull();
   });
 
+  it('rejects unsafe schemes and malformed addresses', () => {
+    expect(parseInstantCommand('/open javascript:alert(1)')).toBeNull();
+    expect(parseInstantCommand('/open file:///etc/passwd')).toBeNull();
+    expect(parseInstantCommand('/open https://example.com/a b')).toBeNull();
+    expect(parseInstantCommand('/newtab javascript:alert(1)')).toMatchObject({
+      tool: 'tabs',
+      args: { action: 'open' },
+    });
+    expect(parseInstantCommand('/open example.com/a?b=1')).toMatchObject({
+      args: { url: 'https://example.com/a?b=1' },
+    });
+  });
+
   it('leaves normal messages and unknown commands alone', () => {
     expect(parseInstantCommand('scroll down')).toBeNull();
     expect(parseInstantCommand('/save the page')).toBeNull();

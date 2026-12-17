@@ -74,7 +74,7 @@ export function listenForPageInput(manager: RunManager): void {
     const m = message as { type?: string };
     if (m?.type !== 'nb-page-input') return;
     const tabId = sender.tab?.id;
-    if (tabId !== undefined) void manager.pauseForInput(tabId);
+    if (tabId !== undefined) void manager.pauseForInput(tabId).catch(() => undefined);
   });
   chrome.webNavigation.onCommitted.addListener(details => {
     if (details.frameId === 0) void manager.refreshInputWatch(details.tabId).catch(() => undefined);

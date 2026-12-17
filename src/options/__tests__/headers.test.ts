@@ -14,6 +14,7 @@ describe('provider headers text', () => {
     expect(parseHeaderLines('X-Key')).toBeUndefined();
     expect(parseHeaderLines('Bad Name: value')).toBeUndefined();
     expect(parseHeaderLines('X-Empty: ')).toBeUndefined();
+    expect(parseHeaderLines('Host: example.com\nCookie: a=1\nX-Key: kept')).toEqual({ 'X-Key': 'kept' });
   });
 
   it('writes headers back in the same shape', () => {

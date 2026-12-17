@@ -111,11 +111,21 @@ export function toToolSet(tools: Record<string, ToolDefinition>): ToolSet {
 
 function sleepFor(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise(resolve => {
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener('abort', () => {
+    const done = () => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    };
+    const onAbort = () => {
+      clearTimeout(timer);
+      done();
+    };
+    const timer = setTimeout(done, ms);
+    if (signal?.aborted) {
       clearTimeout(timer);
       resolve();
-    });
+      return;
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
 }
 
@@ -194,16 +204,33 @@ export function withoutImages(messages: ModelMessage[]): ModelMessage[] | null {
 
 /** Runs one turn: streams the reply, collects its tool calls, retries before anything streamed. */
 export async function streamTurn(request: TurnRequest): Promise<TurnResult> {
+  if (request.signal?.aborted) {
+    return { text: '', toolCalls: [], finish: 'aborted', usage: null, durationMs: 0, attempts: 0 };
+  }
   const { maxConcurrent, baseUrl, kind } = request.chat.spec;
   if (!maxConcurrent) return streamTurnNow(request);
   try {
     return await withSlot(`${kind} ${baseUrl ?? ''}`, maxConcurrent, () => streamTurnNow(request), request.signal);
-  } catch {
-    return { text: '', toolCalls: [], finish: 'aborted', usage: null, durationMs: 0, attempts: 0 };
+  } catch (error) {
+    if (request.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+      return { text: '', toolCalls: [], finish: 'aborted', usage: null, durationMs: 0, attempts: 0 };
+    }
+    return {
+      text: '',
+      toolCalls: [],
+      finish: 'error',
+      usage: null,
+      durationMs: 0,
+      attempts: 0,
+      error: { message: error instanceof Error ? error.message : String(error), overflow: false },
+    };
   }
 }
 
 async function streamTurnNow(request: TurnRequest): Promise<TurnResult> {
+  if (request.signal?.aborted) {
+    return { text: '', toolCalls: [], finish: 'aborted', usage: null, durationMs: 0, attempts: 0 };
+  }
   const policy = request.retry ?? DEFAULT_RETRY;
   const sleep = request.sleep ?? sleepFor;
   const start = Date.now();

@@ -7,6 +7,7 @@ import type { LearntFacts } from '../llm/profiles';
 import { MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW } from '../llm/catalogue';
 import type { ReasoningEffort, ReasoningSupport } from '../llm/catalogue';
 import { createStorage } from './storage';
+import { CUSTOM_INSTRUCTIONS_MAX } from './types';
 import type { LivePair, ModelRef, PermissionMode } from './types';
 import type { ProxyEnv } from '../llm/proxy';
 
@@ -88,9 +89,62 @@ export const DEFAULT_SETTINGS: Settings = {
   jevThreshold: 0.85,
 };
 
-/** Stored settings over the defaults, so a field added later has its default. */
+const MODEL_REF = (value: unknown): ModelRef | null => {
+  if (!value || typeof value !== 'object') return null;
+  const ref = value as Partial<ModelRef>;
+  return typeof ref.providerId === 'string' && ref.providerId && typeof ref.model === 'string' && ref.model
+    ? { providerId: ref.providerId, model: ref.model }
+    : null;
+};
+
+/** Stored settings over the defaults, so a field added later has its default. Wrongly typed values fall back. */
 export function mergeSettings(stored: unknown): Settings {
-  return { ...DEFAULT_SETTINGS, ...(stored && typeof stored === 'object' ? (stored as Partial<Settings>) : {}) };
+  const raw = stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Partial<Settings>) : {};
+  const merged: Settings = { ...DEFAULT_SETTINGS, ...raw };
+  for (const key of [
+    'autoNoticeShown',
+    'onboarded',
+    'analyticsPing',
+    'analyticsStats',
+    'pageBorder',
+    'syncSettings',
+    'tokenSaver',
+    'pauseOnInput',
+    'singleTab',
+    'dryRun',
+    'guideMode',
+    'jevEnabled',
+  ] as const) {
+    if (typeof merged[key] !== 'boolean') merged[key] = DEFAULT_SETTINGS[key];
+  }
+  const turnCap = Number(merged.turnCap);
+  merged.turnCap = Number.isFinite(turnCap)
+    ? Math.min(1000, Math.max(1, Math.round(turnCap)))
+    : DEFAULT_SETTINGS.turnCap;
+  const threshold = Number(merged.jevThreshold);
+  merged.jevThreshold = Number.isFinite(threshold)
+    ? Math.min(0.99, Math.max(0.5, threshold))
+    : DEFAULT_SETTINGS.jevThreshold;
+  merged.defaultMode = merged.defaultMode === 'auto' ? 'auto' : 'ask';
+  merged.theme = merged.theme === 'light' || merged.theme === 'dark' ? merged.theme : 'system';
+  merged.uiLanguage =
+    merged.uiLanguage === 'en' || merged.uiLanguage === 'zh_CN' || merged.uiLanguage === 'zh_TW'
+      ? merged.uiLanguage
+      : 'auto';
+  merged.agentTabsOnEnd =
+    merged.agentTabsOnEnd === 'close' || merged.agentTabsOnEnd === 'keep' ? merged.agentTabsOnEnd : 'ask';
+  merged.responseLanguage =
+    typeof merged.responseLanguage === 'string' && merged.responseLanguage ? merged.responseLanguage : 'auto';
+  merged.dictationLanguage =
+    typeof merged.dictationLanguage === 'string' && merged.dictationLanguage ? merged.dictationLanguage : 'auto';
+  merged.customInstructions =
+    typeof merged.customInstructions === 'string'
+      ? merged.customInstructions.slice(0, CUSTOM_INSTRUCTIONS_MAX)
+      : DEFAULT_SETTINGS.customInstructions;
+  merged.defaultModel = MODEL_REF(merged.defaultModel);
+  merged.voiceModel = MODEL_REF(merged.voiceModel);
+  merged.decisionModel = MODEL_REF(merged.decisionModel);
+  return merged;
 }
 
 export const settingsStorage = createStorage<Settings>('nb.settings', DEFAULT_SETTINGS, {
@@ -182,10 +236,80 @@ export function providerUses(provider: Pick<ProviderConfig, 'kind' | 'use'>): Pr
   return chat ? 'chat' : 'transcribe';
 }
 
-export const providersStorage = createStorage<ProviderConfig[]>('nb.providers', [], { liveUpdate: true });
+const KNOWN_KINDS = new Set<ProviderKind>([
+  'anthropic',
+  'openai',
+  'gemini',
+  'openai-compatible',
+  'ollama',
+  'lmstudio',
+  'openrouter',
+  'bedrock',
+  'groq',
+  'mistral',
+  'deepgram',
+  'assemblyai',
+  'elevenlabs',
+]);
+
+/** Keeps only well-formed providers and model entries, so a damaged or old stored value cannot break setup. */
+export function mergeProviders(stored: unknown): ProviderConfig[] {
+  if (!Array.isArray(stored)) return [];
+  const out: ProviderConfig[] = [];
+  for (const raw of stored) {
+    if (!raw || typeof raw !== 'object') continue;
+    const p = raw as Partial<ProviderConfig>;
+    if (typeof p.id !== 'string' || !p.id || typeof p.name !== 'string' || !KNOWN_KINDS.has(p.kind as ProviderKind)) {
+      continue;
+    }
+    const models = Array.isArray(p.models)
+      ? p.models
+          .filter((m): m is ModelEntry => !!m && typeof m === 'object' && typeof m.name === 'string' && !!m.name)
+          .map(m => ({ ...m }))
+      : [];
+    const headers =
+      p.headers && typeof p.headers === 'object' && !Array.isArray(p.headers)
+        ? (Object.fromEntries(
+            Object.entries(p.headers as Record<string, unknown>).filter(
+              ([k, v]) => typeof k === 'string' && typeof v === 'string',
+            ),
+          ) as Record<string, string>)
+        : undefined;
+    out.push({
+      id: p.id,
+      kind: p.kind as ProviderKind,
+      name: p.name,
+      models,
+      ...(typeof p.baseUrl === 'string' ? { baseUrl: p.baseUrl } : {}),
+      ...(p.use === 'chat' || p.use === 'transcribe' || p.use === 'both' ? { use: p.use } : {}),
+      ...(p.proxy && typeof p.proxy === 'object' ? { proxy: p.proxy } : {}),
+      ...(headers && Object.keys(headers).length ? { headers } : {}),
+    });
+  }
+  return out;
+}
+
+export const providersStorage = createStorage<ProviderConfig[]>('nb.providers', [], {
+  liveUpdate: true,
+  merge: mergeProviders,
+});
+
+function stringMap(stored: unknown): Record<string, string> {
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
+  return Object.fromEntries(
+    Object.entries(stored as Record<string, unknown>).filter(([key, value]) => !!key && typeof value === 'string'),
+  ) as Record<string, string>;
+}
 
 /** API keys by provider id. Never exported, never logged, never sent anywhere but to their provider. */
-export const keysStorage = createStorage<Record<string, string>>('nb.keys', {}, { liveUpdate: true });
+export const keysStorage = createStorage<Record<string, string>>(
+  'nb.keys',
+  {},
+  {
+    liveUpdate: true,
+    merge: stringMap,
+  },
+);
 
 export const LOCAL_KINDS: ReadonlySet<ProviderKind> = new Set(['ollama', 'lmstudio']);
 
@@ -363,7 +487,24 @@ export interface SiteRuleEntry {
   setAt: string;
 }
 
-export const siteRulesStorage = createStorage<Record<string, SiteRuleEntry>>('nb.siteRules', {}, { liveUpdate: true });
+export const siteRulesStorage = createStorage<Record<string, SiteRuleEntry>>(
+  'nb.siteRules',
+  {},
+  {
+    liveUpdate: true,
+    merge: (stored): Record<string, SiteRuleEntry> => {
+      if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
+      const out: Record<string, SiteRuleEntry> = {};
+      for (const [site, raw] of Object.entries(stored as Record<string, unknown>)) {
+        if (!site || !raw || typeof raw !== 'object') continue;
+        const entry = raw as Partial<SiteRuleEntry>;
+        if (entry.rule !== 'allow' && entry.rule !== 'ask' && entry.rule !== 'block') continue;
+        out[site] = { rule: entry.rule, setAt: typeof entry.setAt === 'string' ? entry.setAt : '' };
+      }
+      return out;
+    },
+  },
+);
 
 /**
  * The policy for a classified write: a site's rule decides, otherwise the mode. A pure function of two values.

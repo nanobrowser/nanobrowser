@@ -290,9 +290,15 @@ export async function transcribeAudio(
   options: TranscribeOptions = {},
 ): Promise<string> {
   const { kind, modelName, apiKey } = spec;
-  if (kind === 'deepgram') return transcribeDeepgram(spec, audio, options);
-  if (kind === 'assemblyai') return transcribeAssemblyAI(spec, audio, options);
-  if (kind === 'elevenlabs') return transcribeElevenLabs(spec, audio, options);
+  // A recording is short: a request that stalls must end, not leave the composer in "Transcribing…" forever.
+  const timeout = AbortSignal.timeout(120_000);
+  const bounded: TranscribeOptions = {
+    ...options,
+    abortSignal: options.abortSignal ? AbortSignal.any([options.abortSignal, timeout]) : timeout,
+  };
+  if (kind === 'deepgram') return transcribeDeepgram(spec, audio, bounded);
+  if (kind === 'assemblyai') return transcribeAssemblyAI(spec, audio, bounded);
+  if (kind === 'elevenlabs') return transcribeElevenLabs(spec, audio, bounded);
   let model;
   if (kind === 'openai' || kind === 'openai-compatible' || kind === 'groq' || kind === 'mistral') {
     const baseURL = kind === 'openai' ? spec.baseUrl?.trim() || undefined : openAICompatibleBaseUrl(kind, spec.baseUrl);
@@ -302,20 +308,20 @@ export async function transcribeAudio(
       apiKey: apiKey.trim() || 'not-needed',
       ...(spec.headers && Object.keys(spec.headers).length ? { headers: spec.headers } : {}),
       ...(baseURL ? { baseURL } : {}),
-      fetch: options.fetch,
+      fetch: bounded.fetch,
     }).transcription(modelName);
   } else if (kind === 'gemini') {
     if (!apiKey.trim()) throw new Error('gemini needs an API key');
     const baseURL = spec.baseUrl?.trim() ? { baseURL: spec.baseUrl.trim() } : {};
-    model = createGoogle({ apiKey, ...baseURL, fetch: options.fetch }).transcription(modelName);
+    model = createGoogle({ apiKey, ...baseURL, fetch: bounded.fetch }).transcription(modelName);
   } else throw new Error(`${kind} has no voice models`);
   try {
     const result = await transcribe({
       model,
       audio,
-      providerOptions: languageOptions(kind, options.language) as never,
+      providerOptions: languageOptions(kind, bounded.language) as never,
       maxRetries: 1,
-      abortSignal: options.abortSignal,
+      abortSignal: bounded.abortSignal,
     });
     return result.text.trim();
   } catch (error) {
