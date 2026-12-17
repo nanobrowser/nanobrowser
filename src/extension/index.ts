@@ -4,6 +4,7 @@ import { addFirstShortcuts } from './first-run';
 import { listenForPanels } from './panel-port';
 import { RunManager } from './run-manager';
 import { listenForSelections } from './selection';
+import { listenForPageInput } from './input';
 import { upgradeFromOldVersion } from './upgrade';
 import { analyticsReady, listenForSwitches, recordInstall } from './analytics';
 import { startSync } from './sync';
@@ -18,6 +19,7 @@ import { DATA_REQUEST } from '@src/ui/protocol';
 export const runManager = new RunManager();
 listenForPanels(runManager);
 listenForSelections(runManager);
+listenForPageInput(runManager);
 // The watchdog alarm only wakes the worker; starting it is what restores an unfinished run.
 // The welcome page and the first shortcut on install. Unattended check builds are installed on every run, so they
 // skip both.

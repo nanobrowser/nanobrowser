@@ -574,5 +574,7 @@
   "launcher.cmd.scroll-bottom": "Scroll to the bottom",
   "launcher.cmd.tabs": "List this conversation's tabs",
   "general.singleTab": "Single-tab mode",
-  "general.singleTabHint": "The agent works only in the current tab and never opens, closes or switches tabs."
+  "general.singleTabHint": "The agent works only in the current tab and never opens, closes or switches tabs.",
+  "general.pauseOnInput": "Pause when I use the page",
+  "general.pauseOnInputHint": "When you click, type or scroll in the page while the agent works, the run pauses. Press Resume to continue."
 }
