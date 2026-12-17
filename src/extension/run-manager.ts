@@ -59,6 +59,7 @@ import { clearShortcuts, isStartUrl, listShortcuts } from '@src/store/shortcuts'
 import { checkMemory, memoryStorage } from '@src/store/memory';
 import { routinesStorage } from '@src/store/routines';
 import { activePersona, personasStorage } from '@src/store/personas';
+import { historyStorage } from '@src/store/history';
 import { OLD_KEYS, UPGRADE_KEY, deleteOldChats } from '@src/store/legacy';
 import { upgradeFromOldVersion } from './upgrade';
 import { WHATS_NEW_KEY } from '@src/store/whats-new';
@@ -771,6 +772,7 @@ export class RunManager {
       await memoryStorage.set([]);
       await routinesStorage.set([]);
       await personasStorage.set({ activeId: null, items: [] });
+      await historyStorage.set([]);
       // The old conversations go first: with them still there and the upgrade record gone, a worker start in between
       // would run the move again.
       await deleteOldChats();

@@ -17,7 +17,11 @@ export interface PersonaBook {
 export const PERSONA_NAME_MAX = 60;
 export const PERSONA_TEXT_MAX = 4000;
 
-export const personasStorage = createStorage<PersonaBook>('nb.personas', { activeId: null, items: [] });
+export const personasStorage = createStorage<PersonaBook>(
+  'nb.personas',
+  { activeId: null, items: [] },
+  { liveUpdate: true },
+);
 
 /** Why a persona cannot be saved, or null. Messages are i18n keys for the editor. */
 export function checkPersona(name: string, instructions: string): 'persona.error.name' | 'persona.error.text' | null {

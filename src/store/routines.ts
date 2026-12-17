@@ -24,7 +24,7 @@ export type RoutineDraft = Pick<Routine, 'name' | 'prompt' | 'startUrl' | 'every
 /** The longest interval: seven days. */
 export const EVERY_MAX = 7 * 24 * 60;
 
-export const routinesStorage = createStorage<Routine[]>('nb.routines', []);
+export const routinesStorage = createStorage<Routine[]>('nb.routines', [], { liveUpdate: true });
 
 /** Why a routine cannot be saved, or null. Messages are i18n keys for the editor. */
 export function checkRoutine(

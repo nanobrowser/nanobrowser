@@ -10,8 +10,36 @@ import { DATA_REQUEST } from '@src/ui/protocol';
 import { useStorage } from '@src/ui/hooks';
 import { deleteOldChats, oldChatsFilename, oldChatsMarkdown, oldChatsStorage, readOldChats } from '@src/store/legacy';
 import type { OldChat } from '@src/store/legacy';
+import { historyStorage, restoreSnapshot } from '@src/store/history';
+import type { HistoryEntry } from '@src/store/history';
 
 const NO_CHATS: OldChat[] = [];
+const NO_HISTORY: HistoryEntry[] = [];
+
+/** Version history: snapshots the worker took after the stored configuration changed. */
+function HistoryCard() {
+  const entries = useStorage(historyStorage, NO_HISTORY);
+  const [restored, setRestored] = useState<string | null>(null);
+  return (
+    <SettingsCard title={t('data.history')} description={t('data.historyHint')} className="flex flex-col gap-3">
+      {entries.length ? (
+        <ul className="divide-y divide-nb-border border-y border-nb-border" aria-label={t('data.history')}>
+          {entries.map(entry => (
+            <li key={entry.id} className="flex items-center gap-3 py-2 text-sm">
+              <span className="flex-1 text-nb-muted">{new Date(entry.at).toLocaleString()}</span>
+              {restored === entry.id ? <span className="text-xs">{t('data.historyRestored')}</span> : null}
+              <Button variant="ghost" onClick={() => void restoreSnapshot(entry).then(() => setRestored(entry.id))}>
+                {t('data.historyRestore')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-nb-muted">{t('data.historyEmpty')}</p>
+      )}
+    </SettingsCard>
+  );
+}
 
 /** Saves the old conversations as one Markdown file, through an anchor's download. */
 async function exportOldChats(): Promise<void> {
@@ -84,6 +112,7 @@ export function DataSection() {
       <SyncCard />
       <SettingsCard title={t('data.conversations')} description={t('data.conversationsHint')} />
       <PreviousCard onDeleted={measure} />
+      <HistoryCard />
       <PrivacyCard />
       <SettingsCard title={t('data.everything')} description={t('data.everythingHint')} className="flex flex-col gap-2">
         {deleted ? <Notice tone="ok">{t('data.deleted')}</Notice> : null}
