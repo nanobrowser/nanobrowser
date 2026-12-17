@@ -564,5 +564,13 @@
   "general.guideMode": "僅引導模式",
   "general.guideModeHint": "代理程式不會操作頁面。它會在頁面上醒目顯示下一步，並告訴您該怎麼做。",
   "general.dryRun": "試運行（預覽操作）",
-  "general.dryRunHint": "代理程式只規劃頁面操作並告訴您它會做什麼，不會變更任何內容。"
+  "general.dryRunHint": "代理程式只規劃頁面操作並告訴您它會做什麼，不會變更任何內容。",
+  "launcher.cmd.back": "返回上一頁",
+  "launcher.cmd.forward": "前進到下一頁",
+  "launcher.cmd.reload": "重新載入此頁",
+  "launcher.cmd.scroll-down": "向下捲動一頁",
+  "launcher.cmd.scroll-up": "向上捲動一頁",
+  "launcher.cmd.scroll-top": "捲動到頂部",
+  "launcher.cmd.scroll-bottom": "捲動到底部",
+  "launcher.cmd.tabs": "列出此對話的分頁"
 }
