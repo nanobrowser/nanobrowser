@@ -9,6 +9,7 @@ import { t } from '@src/ui/i18n';
 import type { MessageKey } from '@src/ui/i18n';
 import type { SavedShortcut } from '@src/store/shortcuts';
 import { MAX_FILES } from '@src/store/attachments';
+import { PdfLink } from './PdfLink';
 import { TabPicker } from './TabBar';
 import { NoticeCard } from './NoticeCard';
 import { ModeMenu } from '@src/ui/mode-menu';
@@ -565,6 +566,12 @@ export function Composer({
                       }}>
                       {t('composer.attach')}
                     </button>
+                    <PdfLink
+                      onFile={file => {
+                        onAttach([file]);
+                        setMenu(false);
+                      }}
+                    />
                     {onScreenshot ? (
                       <button
                         type="button"

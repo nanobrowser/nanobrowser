@@ -39,7 +39,7 @@ Nanobrowser is an open-source AI agent that works in your own browser. Tell it a
 - **Several tasks at once**: each task works in its own tab group, so you can run a few side by side and keep browsing.
 - **You choose when it asks**: pick Ask or Auto mode, and set rules for each site (see below).
 - **Your choice of model**: cloud or local. Pick the model, and how hard it thinks, for each chat.
-- **Images and files**: attach images, text files or a screenshot of the current tab. The agent can also upload your files to a page.
+- **Images and files**: attach images, text files or a screenshot of the current tab. For form uploads, attach a PDF from disk or a direct HTTPS link in the composer or when answering an agent question. The agent can upload the original PDF to a page.
 - **Save results**: the agent can save its work, like a CSV table or a Markdown report, to your Downloads folder. Chrome asks you the first time.
 - **Shortcuts**: save a prompt you use often and start it by typing `/`. You can give it a start page and a model.
 - **Voice input**: speak instead of typing, with OpenAI's or Gemini's voice model.
