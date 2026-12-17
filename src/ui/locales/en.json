@@ -346,6 +346,8 @@
   "shortcut.description": "Description",
   "shortcut.text": "Prompt",
   "shortcut.textHint": "Sent as your message when you start the shortcut.",
+  "shortcut.expose": "Let the agent use this skill",
+  "shortcut.exposeHint": "The agent can load this shortcut as a skill when a task matches its description.",
   "shortcut.startUrl": "Start page (optional)",
   "shortcut.mode": "Mode",
   "shortcut.model": "Model",
