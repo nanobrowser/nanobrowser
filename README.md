@@ -44,6 +44,7 @@ Nanobrowser is an open-source AI agent that works in your own browser. Tell it a
 - **Shortcuts**: save a prompt you use often and start it by typing `/`. You can give it a start page and a model.
 - **Voice input**: speak instead of typing, with OpenAI's or Gemini's voice model.
 - **Memory**: tell the agent what to keep in mind in every chat, like who you are or how you like your answers.
+- **Proxy per provider**: HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and NO_PROXY fields on each provider, applied as a PAC script through the optional proxy permission.
 - **Long tasks**: when a chat gets long, older steps are summed up automatically so the task can go on. Your own messages are always kept in full.
 - **Chat history**: go back to any chat, edit a message and run it again from there, or export the chat as Markdown.
 - **Your language and theme**: English, Simplified Chinese or Traditional Chinese, in light or dark.
