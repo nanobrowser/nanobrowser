@@ -68,7 +68,7 @@ export function textNamesHost(text: string, host: string): boolean {
 }
 
 function openOutside(href: string): void {
-  if (globalThis.chrome?.tabs) void chrome.tabs.create({ url: href, active: true });
+  if (globalThis.chrome?.tabs) void chrome.tabs.create({ url: href, active: true }).catch(() => undefined);
   else window.open(href, '_blank', 'noopener,noreferrer');
 }
 
@@ -93,10 +93,13 @@ function CopyButton({ text, label }: { text: string; label: string }) {
       type="button"
       className="rounded px-1.5 py-0.5 font-sans text-xs text-nb-muted hover:bg-nb-surface"
       onClick={() => {
-        void navigator.clipboard.writeText(text).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        });
+        void Promise.resolve()
+          .then(() => navigator.clipboard.writeText(text))
+          .then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          })
+          .catch(() => undefined);
       }}>
       {copied ? t('markdown.copied') : label}
     </button>

@@ -15,10 +15,40 @@ interface ScopeState {
 
 let cache: ScopeState | null = null;
 
+function cleanState(raw: unknown): ScopeState {
+  const stored = raw && typeof raw === 'object' ? (raw as Partial<ScopeState>) : {};
+  const tabs: ScopeState['tabs'] = {};
+  if (stored.tabs && typeof stored.tabs === 'object' && !Array.isArray(stored.tabs)) {
+    for (const [id, binding] of Object.entries(stored.tabs)) {
+      if (!/^\d+$/.test(id) || !binding || typeof binding !== 'object') continue;
+      const b = binding as { conversationId?: unknown; origin?: unknown };
+      if (typeof b.conversationId !== 'string') continue;
+      const origin = b.origin === 'user' || b.origin === 'agent' ? b.origin : 'start';
+      tabs[Number(id)] = { conversationId: b.conversationId, origin };
+    }
+  }
+  const groups: ScopeState['groups'] = {};
+  if (stored.groups && typeof stored.groups === 'object' && !Array.isArray(stored.groups)) {
+    for (const [conversationId, group] of Object.entries(stored.groups)) {
+      if (!group || typeof group !== 'object') continue;
+      const g = group as { groupId?: unknown; windowId?: unknown };
+      if (typeof g.groupId !== 'number' || typeof g.windowId !== 'number') continue;
+      groups[conversationId] = { groupId: g.groupId, windowId: g.windowId };
+    }
+  }
+  return { tabs, groups };
+}
+
 async function load(): Promise<ScopeState> {
   if (cache) return cache;
-  const stored = (await chrome.storage.session.get(KEY))[KEY] as ScopeState | undefined;
-  cache = stored ?? { tabs: {}, groups: {} };
+  let stored: unknown;
+  try {
+    stored = (await chrome.storage.session.get(KEY))[KEY];
+  } catch {
+    // A transient storage error must not stop tabs from binding; it starts empty and rewrites on the next change.
+    stored = undefined;
+  }
+  cache = cleanState(stored);
   return cache;
 }
 
@@ -56,16 +86,17 @@ export class TabScope {
   #grouping = new Set<number>();
 
   constructor(readonly hooks: ScopeHooks) {
-    chrome.tabs.onRemoved.addListener(tabId => void this.#forget(tabId));
+    chrome.tabs.onRemoved.addListener(tabId => void this.#forget(tabId).catch(() => undefined));
     chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
       const current = this.#currentActive.get(windowId);
       if (current !== undefined && current !== tabId) this.#previousActive.set(windowId, current);
       this.#currentActive.set(windowId, tabId);
     });
     chrome.tabs.onUpdated.addListener((tabId, info) => {
-      if (info.groupId !== undefined) void this.#groupChanged(tabId, info.groupId);
+      if (info.groupId !== undefined) void this.#groupChanged(tabId, info.groupId).catch(() => undefined);
       // The panels show each tab's title, address and icon, which change as its page loads.
-      if (info.title !== undefined || info.url !== undefined || info.favIconUrl !== undefined) void this.#shown(tabId);
+      if (info.title !== undefined || info.url !== undefined || info.favIconUrl !== undefined)
+        void this.#shown(tabId).catch(() => undefined);
     });
   }
 
@@ -84,7 +115,7 @@ export class TabScope {
     const rank = { start: 0, user: 1, agent: 2 };
     return Object.entries(state.tabs)
       .filter(([, b]) => b.conversationId === conversationId)
-      .sort(([, a], [, b]) => rank[a.origin] - rank[b.origin])
+      .sort(([, a], [, b]) => (rank[a.origin] ?? 2) - (rank[b.origin] ?? 2))
       .map(([tab]) => Number(tab));
   }
 
@@ -104,9 +135,9 @@ export class TabScope {
     for (const [id, b] of Object.entries(state.tabs)) {
       if (b.conversationId !== conversationId) continue;
       const tab = await chrome.tabs.get(Number(id)).catch(() => null);
-      if (tab)
+      if (tab?.id !== undefined)
         out.push({
-          tabId: tab.id!,
+          tabId: tab.id,
           title: tab.title ?? '',
           url: tab.url ?? '',
           favIconUrl: tab.favIconUrl,

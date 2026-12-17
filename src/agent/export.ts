@@ -43,9 +43,8 @@ export function conversationMarkdown(conversation: Conversation, branch: Entry[]
       opened = e.opened ? { messageId: e.id } : undefined;
       lines.push(`## You · ${stamp(e.at)}`, '');
       for (const q of e.quotes ?? []) lines.push(`> ${q.text.replace(/\n/g, '\n> ')}`, `> — ${q.title || q.url}`, '');
-      lines.push(e.text);
-      if (e.attachments?.length) lines.push('', `Attached: ${e.attachments.map(a => a.name).join(', ')}`);
-      lines.push('');
+      if (e.text) lines.push(e.text, '');
+      if (e.attachments?.length) lines.push(`Attached: ${e.attachments.map(a => a.name).join(', ')}`, '');
     } else if (e.kind === 'assistant') {
       const rows = runRows(e.tools, opened);
       opened = undefined;
@@ -57,5 +56,5 @@ export function conversationMarkdown(conversation: Conversation, branch: Entry[]
       lines.push(`> Saved the file ${e.name}`, '');
     }
   }
-  return lines.join('\n').replace(/\n{3,}/g, '\n\n');
+  return lines.join('\n');
 }

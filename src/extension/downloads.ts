@@ -51,7 +51,11 @@ export interface SavedFile {
 /** Waits for a download to complete or be interrupted. */
 function follow(downloadId: number): Promise<{ state: 'complete' | 'interrupted'; error?: string }> {
   return new Promise(resolve => {
+    let settled = false;
     const done = (state: 'complete' | 'interrupted', error?: string) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       chrome.downloads.onChanged.removeListener(listener);
       resolve({ state, ...(error ? { error } : {}) });
     };
@@ -61,11 +65,15 @@ function follow(downloadId: number): Promise<{ state: 'complete' | 'interrupted'
       else if (delta.state.current === 'interrupted') done('interrupted', delta.error?.current);
     };
     chrome.downloads.onChanged.addListener(listener);
+    const timer = setTimeout(() => done('interrupted', 'the download did not finish in time'), 10 * 60_000);
     // It may have ended before the listener was added.
-    void chrome.downloads.search({ id: downloadId }).then(([item]) => {
-      if (item?.state === 'complete') done('complete');
-      else if (item?.state === 'interrupted') done('interrupted', item.error);
-    });
+    void chrome.downloads
+      .search({ id: downloadId })
+      .then(([item]) => {
+        if (item?.state === 'complete') done('complete');
+        else if (item?.state === 'interrupted') done('interrupted', item.error);
+      })
+      .catch(() => undefined);
   });
 }
 

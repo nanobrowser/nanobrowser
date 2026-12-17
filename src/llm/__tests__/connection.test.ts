@@ -54,6 +54,18 @@ describe('testConnection', () => {
     expect(r).toMatchObject({ ok: false, toolCalling: false, error: CUT_SHORT });
   });
 
+  it("reports a cloud OpenAI-compatible provider's 403 with its own message, not as a refused origin", async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({ error: { message: 'Insufficient balance', type: 'invalid_request_error' } }, { status: 403 }),
+    ) as unknown as typeof globalThis.fetch;
+    const r = await testConnection(
+      { kind: 'openai-compatible', modelName: 'm', apiKey: 'k', baseUrl: 'https://api.example.com/v1' },
+      { fetch },
+    );
+    expect(r).toMatchObject({ ok: false, originRefused: false });
+    expect(r.error).toContain('Insufficient balance');
+  });
+
   it('reports a refused origin from a local server', async () => {
     const fetch = vi.fn(async () => new Response('', { status: 403 })) as unknown as typeof globalThis.fetch;
     const r = await testConnection({ kind: 'ollama', modelName: 'qwen3:8b' }, { fetch });
@@ -538,6 +550,19 @@ describe('listModels', () => {
       originRefused: false,
     });
   });
+
+  it('hides speech-to-text models an OpenAI-compatible server marks as audio-only', async () => {
+    const body = {
+      data: [
+        { id: 'cx/transcribe', type: 'stt', input_modalities: ['audio'] },
+        { id: 'custom-listener', input_modalities: ['audio'] },
+        { id: 'gpt-6.3-astra', input_modalities: ['text', 'audio'] },
+      ],
+    };
+    const list = await listModels({ kind: 'openai-compatible', baseUrl: 'http://127.0.0.1:18082/v1' }, (async () =>
+      Response.json(body)) as unknown as typeof globalThis.fetch);
+    expect(list).toEqual({ models: ['gpt-6.3-astra'], hidden: ['custom-listener', 'cx/transcribe'] });
+  });
 });
 
 // The lists as the vendors returned them on 2026-10-11, trimmed to the fields the filter reads.
@@ -602,6 +627,14 @@ describe('listModels over the recorded lists', () => {
       ],
     };
     expect(await list('anthropic', body)).toEqual({ models: ['claude-new'], hidden: ['claude-old'] });
+  });
+
+  it("Anthropic: lists from the card's own address when it has one", async () => {
+    const fetch = vi.fn(async () => Response.json({ data: [] })) as unknown as typeof globalThis.fetch;
+    await listModels({ kind: 'anthropic', apiKey: 'k', baseUrl: 'https://proxy.example/anthropic' }, fetch);
+    const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(url).toBe('https://proxy.example/anthropic/v1/models?limit=100');
+    expect(init.headers['x-api-key']).toBe('k');
   });
 
   it('Gemini: hides what cannot generate content and the image, speech, music and video models', async () => {

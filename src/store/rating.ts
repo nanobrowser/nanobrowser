@@ -32,7 +32,23 @@ export const RATING_ANSWER_KEY = 'nb.rating.answer';
 export const NO_USAGE: RatingUsage = { runs: 0, days: [] };
 export const NO_ANSWER: RatingAnswer = { later: 0, done: false };
 
-export const ratingStorage = createStorage<RatingUsage>(RATING_KEY, NO_USAGE, { liveUpdate: true });
+export const ratingStorage = createStorage<RatingUsage>(RATING_KEY, NO_USAGE, {
+  liveUpdate: true,
+  merge: stored => {
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return { runs: 0, days: [] };
+    const raw = stored as Partial<RatingUsage>;
+    return {
+      runs: typeof raw.runs === 'number' && Number.isFinite(raw.runs) && raw.runs > 0 ? Math.floor(raw.runs) : 0,
+      days: Array.isArray(raw.days) ? raw.days.filter((d): d is string => typeof d === 'string') : [],
+      ...(raw.last &&
+      typeof raw.last === 'object' &&
+      typeof raw.last.conversationId === 'string' &&
+      typeof raw.last.at === 'number'
+        ? { last: { conversationId: raw.last.conversationId, at: raw.last.at } }
+        : {}),
+    };
+  },
+});
 export const ratingAnswerStorage = createStorage<RatingAnswer>(RATING_ANSWER_KEY, NO_ANSWER, { liveUpdate: true });
 
 const MIN_RUNS = 10;

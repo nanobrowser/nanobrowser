@@ -51,6 +51,13 @@ describe('SKILL.md', () => {
     );
   });
 
+  it('lets the agent load a shortcut only when it is exposed', () => {
+    const skill: Shortcut = { ...full, expose: true };
+    expect(toSkillMd(skill)).toContain('disable-model-invocation: false');
+    expect(parseSkillMd(toSkillMd(skill))).toEqual(skill);
+    expect(parseSkillMd(toSkillMd(full))).not.toHaveProperty('expose');
+  });
+
   it('reads back what it writes', () => {
     expect(parseSkillMd(toSkillMd(full))).toEqual(full);
     const bare: Shortcut = { name: 'summary', description: '', text: 'Summarise this page.' };
@@ -117,6 +124,12 @@ describe('checks', () => {
 });
 
 describe('the store', () => {
+  it('does not restore a shortcut deleted while it is being pinned', async () => {
+    const id = await saveShortcut({ name: 'summary', description: '', text: 'Summarise this page.' });
+    await Promise.all([setPinned(id, true), deleteShortcut(id)]);
+    expect(await listShortcuts()).toEqual([]);
+  });
+
   it('lists pinned shortcuts first, then by name', async () => {
     const a = await saveShortcut({ name: 'alpha', description: '', text: 'a' });
     await saveShortcut({ name: 'beta', description: '', text: 'b' });

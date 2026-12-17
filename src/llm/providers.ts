@@ -8,7 +8,38 @@ import { createOpenAI } from '@ai-sdk/openai';
 import type { LanguageModel } from 'ai';
 
 export type ProviderKind =
-  'anthropic' | 'openai' | 'gemini' | 'openai-compatible' | 'ollama' | 'lmstudio' | 'openrouter' | 'bedrock';
+  | 'anthropic'
+  | 'openai'
+  | 'gemini'
+  | 'openai-compatible'
+  | 'ollama'
+  | 'lmstudio'
+  | 'openrouter'
+  | 'bedrock'
+  | 'groq'
+  | 'mistral'
+  | 'deepgram'
+  | 'assemblyai'
+  | 'elevenlabs';
+
+/** Whether a provider kind can be used for chat models. */
+export function kindSupportsChat(kind: ProviderKind): boolean {
+  return kind !== 'deepgram' && kind !== 'assemblyai' && kind !== 'elevenlabs';
+}
+
+/** Kinds that can turn speech into text: the fixed cloud speech endpoints and OpenAI-compatible servers. */
+export function kindSupportsTranscription(kind: ProviderKind): boolean {
+  return (
+    kind === 'openai' ||
+    kind === 'gemini' ||
+    kind === 'openai-compatible' ||
+    kind === 'groq' ||
+    kind === 'mistral' ||
+    kind === 'deepgram' ||
+    kind === 'assemblyai' ||
+    kind === 'elevenlabs'
+  );
+}
 
 /** Everything needed to call one model. The key is passed in; src/llm never reads storage. */
 export interface ModelSpec {
@@ -19,6 +50,8 @@ export interface ModelSpec {
   maxOutputTokens?: number;
   /** For a local server: at most this many requests at once to it. */
   maxConcurrent?: number;
+  /** Extra HTTP headers sent with every request to this provider. */
+  headers?: Record<string, string>;
 }
 
 export type ProviderOptions = Record<string, Record<string, unknown>>;
@@ -40,6 +73,8 @@ export const DEFAULT_BASE_URLS: Partial<Record<ProviderKind, string>> = {
   ollama: 'http://localhost:11434/v1',
   lmstudio: 'http://localhost:1234/v1',
   openrouter: 'https://openrouter.ai/api/v1',
+  groq: 'https://api.groq.com/openai/v1',
+  mistral: 'https://api.mistral.ai/v1',
 };
 
 /**
@@ -51,6 +86,8 @@ export const CHAT_COMPLETIONS_KINDS: readonly ProviderKind[] = [
   'ollama',
   'lmstudio',
   'openrouter',
+  'groq',
+  'mistral',
 ];
 
 /**
@@ -145,11 +182,40 @@ export function bedrockProblem(baseUrl?: string, apiKey?: string): string | unde
 export function openAICompatibleBaseUrl(kind: ProviderKind, baseUrl?: string): string | undefined {
   const fallback = DEFAULT_BASE_URLS[kind];
   // OpenRouter's address is fixed: the card has no field for it.
-  if (kind === 'openrouter') return fallback;
+  if (kind === 'openrouter' || kind === 'groq' || kind === 'mistral') return fallback;
   const url = (baseUrl?.trim() || fallback)?.replace(/\/+$/, '');
   if (!url) return undefined;
   if (kind === 'ollama' || kind === 'lmstudio') return url.endsWith('/v1') ? url : `${url}/v1`;
   return url;
+}
+
+/**
+ * A stable opaque key for OpenAI prompt caching, the same for every request to one model at one endpoint. OpenAI uses
+ * a cache key to route matching prompt prefixes to the same cached copy.
+ */
+export function promptCacheKey(spec: Pick<ModelSpec, 'kind' | 'modelName' | 'baseUrl'>): string {
+  const text = `${spec.kind}|${spec.modelName}|${spec.baseUrl ?? ''}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `nb-${hash.toString(16).padStart(8, '0')}`;
+}
+
+/** Anthropic's own API root, used when an Anthropic card has no address. */
+export const ANTHROPIC_API = 'https://api.anthropic.com/v1';
+
+/**
+ * The API root of an Anthropic card with an address of its own, such as a proxy or another service that speaks
+ * Anthropic's Messages API; undefined when it has none, for Anthropic's own. `/v1` is added unless the address ends
+ * with it, so both forms such services give work: `https://host/anthropic`, as Anthropic's SDKs take it, and
+ * `https://host/anthropic/v1`.
+ */
+export function anthropicBaseUrl(baseUrl?: string): string | undefined {
+  const url = baseUrl?.trim().replace(/\/+$/, '');
+  if (!url) return undefined;
+  return url.endsWith('/v1') ? url : `${url}/v1`;
 }
 
 export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): ChatModel {
@@ -157,9 +223,10 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
   const fetch = options.fetch;
   switch (kind) {
     case 'anthropic': {
+      const baseURL = anthropicBaseUrl(spec.baseUrl);
       const anthropic = createAnthropic({
         apiKey,
-        ...(spec.baseUrl ? { baseURL: spec.baseUrl } : {}),
+        ...(baseURL ? { baseURL } : {}),
         // The service worker sends an Origin header, so Anthropic requires this opt-in for browser access.
         headers: { 'anthropic-dangerous-direct-browser-access': 'true' },
         fetch,
@@ -183,7 +250,8 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
       return {
         spec,
         model: openai.responses(modelName),
-        providerOptions: { openai: { strictJsonSchema: false, store: false } },
+        // The prompt cache is on by default at OpenAI; a stable key keeps a conversation's prefix on the same cache.
+        providerOptions: { openai: { strictJsonSchema: false, store: false, promptCacheKey: promptCacheKey(spec) } },
       };
     }
     case 'bedrock': {
@@ -214,15 +282,31 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
     }
     default: {
       // Ollama, LM Studio, OpenRouter and any other OpenAI-compatible server: chat completions at the base URL.
-      const accounting = kind === 'openrouter' ? usageAccounting(fetch ?? globalThis.fetch) : null;
+      const base = fetch ?? globalThis.fetch;
+      const accounting = kind === 'openrouter' ? usageAccounting(base) : null;
+      // A local server may take no key, and the SDK sends whatever placeholder it is given as a bearer token: a request
+      // must not carry an invented one, so the header is dropped instead. OpenRouter always needs a key, and says so
+      // before the first request rather than answering for it with a made-up token.
+      const request: typeof fetch = !apiKey
+        ? kind === 'openrouter'
+          ? () => Promise.reject(new Error('OpenRouter needs an API key. Add one in Settings → Providers.'))
+          : (input, init) => {
+              const headers = new Headers(init?.headers);
+              headers.delete('authorization');
+              return base(input, { ...init, headers });
+            }
+        : (accounting?.fetch ?? base);
+      const headers = {
+        ...(kind === 'openrouter' ? { 'HTTP-Referer': 'https://nanobrowser.ai', 'X-Title': 'Nanobrowser' } : {}),
+        ...(spec.headers ?? {}),
+      };
       const openai = createOpenAI({
-        apiKey: apiKey || kind,
+        // The SDK refuses an empty key; the placeholder never leaves the machine (see `request`).
+        apiKey: apiKey || 'none',
         baseURL: openAICompatibleBaseUrl(kind, spec.baseUrl),
-        ...(kind === 'openrouter'
-          ? { headers: { 'HTTP-Referer': 'https://nanobrowser.ai', 'X-Title': 'Nanobrowser' } }
-          : {}),
+        ...(Object.keys(headers).length ? { headers } : {}),
         // OpenRouter reports a request's cost in its usage when asked.
-        fetch: accounting?.fetch ?? fetch,
+        fetch: request,
       });
       return {
         spec,

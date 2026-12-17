@@ -12,6 +12,7 @@ import { MAX_FILES } from '@src/store/attachments';
 import { TabPicker } from './TabBar';
 import { NoticeCard } from './NoticeCard';
 import { ModeMenu } from '@src/ui/mode-menu';
+import { INSTANT_COMMANDS } from '@src/ui/instant';
 import { ModelMenu } from './ModelMenu';
 import type { ModelChoice } from './ModelMenu';
 import type { ReasoningEffort } from '@src/llm/catalogue';
@@ -67,10 +68,16 @@ export function AttachmentChips({ files, onRemove }: { files: PendingFile[]; onR
   );
 }
 
-export type LauncherItem =
-  { kind: 'shortcut'; shortcut: SavedShortcut } | { kind: 'command'; command: 'new' | 'compact' };
+export type LauncherItem = { kind: 'shortcut'; shortcut: SavedShortcut } | { kind: 'command'; command: string };
 
-/** What `/query` offers: pinned shortcuts, the others, then `/new` and `/compact`. */
+/** The label of a built-in slash command. */
+export function commandLabel(command: string): MessageKey {
+  if (command === 'new') return 'launcher.new';
+  if (command === 'compact') return 'launcher.compact';
+  return `launcher.cmd.${command.replace(/ /g, '-')}` as MessageKey;
+}
+
+/** What `/query` offers: pinned shortcuts, the others, then the built-in commands. */
 export function launcherItems(query: string, shortcuts: SavedShortcut[]): LauncherItem[] {
   const q = query.toLowerCase();
   const match = (name: string, description = '') => name.includes(q) || description.toLowerCase().includes(q);
@@ -78,7 +85,7 @@ export function launcherItems(query: string, shortcuts: SavedShortcut[]): Launch
     ...shortcuts.filter(s => s.pinned && match(s.name, s.description)),
     ...shortcuts.filter(s => !s.pinned && match(s.name, s.description)),
   ];
-  const commands = (['new', 'compact'] as const).filter(c => c.startsWith(q));
+  const commands = ['new', 'compact', ...INSTANT_COMMANDS].filter(c => c.startsWith(q));
   return [
     ...found.map((shortcut): LauncherItem => ({ kind: 'shortcut', shortcut })),
     ...commands.map((command): LauncherItem => ({ kind: 'command', command })),
@@ -122,9 +129,7 @@ function Launcher({
           ) : (
             <>
               <span className="font-mono font-medium text-nb-link">/{item.command}</span>
-              <span className="truncate text-nb-muted">
-                {item.command === 'new' ? t('launcher.new') : t('launcher.compact')}
-              </span>
+              <span className="truncate text-nb-muted">{t(commandLabel(item.command))}</span>
             </>
           )}
         </li>
@@ -254,6 +259,11 @@ export function Composer({
       text: t('composer.voiceNeedsModel'),
       settings: 'providers',
     });
+
+  // Focus the message box when the panel opens, so the user can type at once; it waits until a model is set up.
+  useEffect(() => {
+    if (!noModel) input.current?.focus();
+  }, [noModel]);
 
   useEffect(() => {
     if (voice !== 'recording') return;

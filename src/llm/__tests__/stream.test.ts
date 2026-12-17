@@ -25,6 +25,18 @@ function apiError(status: number, body = '', headers: Record<string, string> = {
 const noSleep = async () => undefined;
 
 describe('streamTurn', () => {
+  it('returns aborted at once when the signal is already aborted, with no provider call', async () => {
+    const scripted = new ScriptedModel([{ text: 'should not run' }]);
+    const result = await streamTurn({
+      chat: scripted.chat(),
+      system: '',
+      messages: [{ role: 'user', content: 'x' }],
+      signal: AbortSignal.abort(),
+    });
+    expect(result).toMatchObject({ finish: 'aborted', text: '', attempts: 0 });
+    expect(scripted.calls).toEqual([]);
+  });
+
   it('streams text and collects tool calls without running them', async () => {
     const scripted = new ScriptedModel([{ text: 'Clicking.', toolCalls: [{ name: 'click', input: { ref: 'e1' } }] }]);
     const deltas: string[] = [];

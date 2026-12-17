@@ -15,6 +15,9 @@ export const OPTIONAL_PERMISSIONS = [
 
 export type OptionalPermission = (typeof OPTIONAL_PERMISSIONS)[number];
 
+/** Optional too, but requested from the provider settings, not from the permissions card. */
+export const EXTRA_OPTIONAL_PERMISSIONS = ['proxy'] as const;
+
 /** Always required. None of them adds a warning the old version did not have. */
 export const REQUIRED_PERMISSIONS = [
   'debugger',
@@ -37,6 +40,12 @@ export interface PermissionLists {
 /** The manifest's two lists: the product asks for the four when the user allows them, the autorun build at install. */
 export function permissionLists(build: 'product' | 'autorun'): PermissionLists {
   return build === 'product'
-    ? { permissions: [...REQUIRED_PERMISSIONS], optional_permissions: [...OPTIONAL_PERMISSIONS] }
+    ? {
+        permissions: [...REQUIRED_PERMISSIONS],
+        optional_permissions: [
+          ...OPTIONAL_PERMISSIONS,
+          ...EXTRA_OPTIONAL_PERMISSIONS,
+        ] as chrome.runtime.ManifestOptionalPermission[],
+      }
     : { permissions: [...REQUIRED_PERMISSIONS, ...OPTIONAL_PERMISSIONS], optional_permissions: [] };
 }

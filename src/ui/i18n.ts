@@ -28,11 +28,25 @@ export function resolveLanguage(setting: string): Language {
   return setting === 'en' || setting === 'zh_CN' || setting === 'zh_TW' ? setting : browserLanguage();
 }
 
+let languageRequest = 0;
+
 export async function setLanguage(setting: string): Promise<void> {
+  const request = ++languageRequest;
   const next = resolveLanguage(setting);
   const loader = LOADERS[next];
-  const loaded: Catalogue = loader ? (await loader()).default : en;
-  language = loader ? next : 'en';
+  let loaded: Catalogue = en;
+  let chosen: Language = 'en';
+  if (loader) {
+    try {
+      loaded = (await loader()).default;
+      chosen = next;
+    } catch {
+      // A catalogue that cannot be loaded leaves English in place rather than breaking the page.
+    }
+  }
+  // A slower load from an earlier choice must not overwrite the language chosen after it.
+  if (request !== languageRequest) return;
+  language = chosen;
   catalogue = loaded;
   if (typeof document !== 'undefined') document.documentElement.lang = language.replace('_', '-');
   listeners.forEach(l => l());

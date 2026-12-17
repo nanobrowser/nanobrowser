@@ -2,6 +2,8 @@
 // worker command.
 import { AwsClient } from 'aws4fetch';
 import {
+  ANTHROPIC_API,
+  anthropicBaseUrl,
   CHAT_COMPLETIONS_KINDS,
   bedrockEndpoint,
   bedrockProblem,
@@ -17,7 +19,7 @@ import { isOriginRefused } from './errors';
 import { refusesImages, refusesReasoning, streamTurn } from './stream';
 import type { TurnRequest, TurnResult } from './stream';
 import type { LearntFacts } from './profiles';
-import { NOT_CHAT } from './catalogue';
+import { NOT_CHAT, isCloudEndpoint } from './catalogue';
 import type { WireEffort } from './catalogue';
 
 export interface ConnectionResult {
@@ -91,7 +93,8 @@ export async function testConnection(
   };
   const result = await streamTurn(probe);
   if (result.error) {
-    const local = spec.kind === 'ollama' || spec.kind === 'lmstudio' || spec.kind === 'openai-compatible';
+    // A cloud provider's 403 is its own refusal (key, access, balance), never the browser's origin.
+    const local = !isCloudEndpoint(spec.kind, spec.baseUrl);
     return {
       ok: false,
       toolCalling: false,
@@ -178,7 +181,20 @@ function hiddenEntry(name: string, m: ListEntry): boolean {
     (Array.isArray(params) && !params.includes('tools')) ||
     (Array.isArray(methods) && !methods.includes('generateContent')) ||
     (Array.isArray(m.inferenceTypesSupported) && !m.inferenceTypesSupported.includes('ON_DEMAND'));
-  return deprecated || unusable || NOT_CHAT.test(name);
+  const architecture =
+    m.architecture && typeof m.architecture === 'object' ? (m.architecture as Record<string, unknown>) : undefined;
+  const modalities = Array.isArray(m.input_modalities)
+    ? m.input_modalities
+    : Array.isArray(architecture?.input_modalities)
+      ? architecture.input_modalities
+      : undefined;
+  const voiceOnly =
+    m.type === 'stt' ||
+    m.type === 'transcription' ||
+    (Array.isArray(modalities) &&
+      modalities.length > 0 &&
+      modalities.every(modality => String(modality).toLowerCase() === 'audio'));
+  return deprecated || unusable || voiceOnly || NOT_CHAT.test(name);
 }
 
 interface BedrockModel {
@@ -306,7 +322,7 @@ async function bedrockEntries(
 
 /** The models a provider lists, split into the likely and the hidden. Throws with the server's message when the request fails. */
 export async function listModels(
-  spec: Pick<ModelSpec, 'kind' | 'apiKey' | 'baseUrl'>,
+  spec: Pick<ModelSpec, 'kind' | 'apiKey' | 'baseUrl' | 'headers'>,
   fetchFn: typeof fetch = fetch,
 ): Promise<ModelList> {
   const get = async (url: string, headers: Record<string, string> = {}) => {
@@ -330,7 +346,7 @@ export async function listModels(
   let entries: Array<[string, ListEntry]>;
   switch (spec.kind) {
     case 'anthropic': {
-      const body = await get(`${spec.baseUrl || 'https://api.anthropic.com/v1'}/models?limit=100`, {
+      const body = await get(`${anthropicBaseUrl(spec.baseUrl) ?? ANTHROPIC_API}/models?limit=100`, {
         'x-api-key': spec.apiKey ?? '',
         'anthropic-version': '2023-06-01',
         'anthropic-dangerous-direct-browser-access': 'true',
@@ -370,7 +386,10 @@ export async function listModels(
         spec.kind === 'openai'
           ? spec.baseUrl || 'https://api.openai.com/v1'
           : openAICompatibleBaseUrl(spec.kind, spec.baseUrl);
-      const body = await get(`${base}/models`, spec.apiKey ? { authorization: `Bearer ${spec.apiKey}` } : {});
+      const body = await get(`${base}/models`, {
+        ...(spec.headers ?? {}),
+        ...(spec.apiKey ? { authorization: `Bearer ${spec.apiKey}` } : {}),
+      });
       entries = ((body.data as ListEntry[]) ?? [])
         .map((m): [string, ListEntry] => [String(m.id), m])
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));

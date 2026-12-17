@@ -2,7 +2,7 @@
 // One parser reads the fields any of the APIs return; a field the API does not state is left out, for the next source
 // to say.
 import { bedrockRequest } from './connection';
-import { openAICompatibleBaseUrl } from './providers';
+import { ANTHROPIC_API, anthropicBaseUrl, openAICompatibleBaseUrl } from './providers';
 import type { ModelSpec } from './providers';
 import type { LearntFacts } from './profiles';
 
@@ -87,7 +87,7 @@ export function factsFrom(record: Json): ApiFacts {
  * not in the answer.
  */
 export async function readModelInfo(
-  spec: Pick<ModelSpec, 'kind' | 'modelName' | 'apiKey' | 'baseUrl'>,
+  spec: Pick<ModelSpec, 'kind' | 'modelName' | 'apiKey' | 'baseUrl' | 'headers'>,
   fetchFn: typeof fetch = fetch,
 ): Promise<ApiFacts | null> {
   const get = async (url: string, init?: RequestInit): Promise<Json | null> => {
@@ -120,7 +120,7 @@ export async function readModelInfo(
       return input ? { vision: input.includes('IMAGE') } : null;
     }
     case 'anthropic':
-      record = await get(`${spec.baseUrl || 'https://api.anthropic.com/v1'}/models/${id}`, {
+      record = await get(`${anthropicBaseUrl(spec.baseUrl) ?? ANTHROPIC_API}/models/${id}`, {
         headers: {
           'x-api-key': spec.apiKey ?? '',
           'anthropic-version': '2023-06-01',
@@ -143,14 +143,21 @@ export async function readModelInfo(
     case 'lmstudio': {
       const root = (openAICompatibleBaseUrl(kind, spec.baseUrl) ?? '').replace(/\/v1$/, '');
       const model = fromList(await get(`${root}/api/v0/models`));
-      record = model ? { type: model.type } : null;
+      // The maximum window is the model's capability (a fact to start from); the loaded one is detection's, which
+      // lowers it. Without the maximum, a model missing from the catalogue stays at the 16k local default.
+      record = model ? { type: model.type, max_context_length: model.max_context_length } : null;
       break;
     }
     default: {
       const base = openAICompatibleBaseUrl(kind, spec.baseUrl);
       if (!base) return null;
       record = fromList(
-        await get(`${base}/models`, spec.apiKey ? { headers: { authorization: `Bearer ${spec.apiKey}` } } : undefined),
+        await get(`${base}/models`, {
+          headers: {
+            ...(spec.headers ?? {}),
+            ...(spec.apiKey ? { authorization: `Bearer ${spec.apiKey}` } : {}),
+          },
+        }),
       );
     }
   }

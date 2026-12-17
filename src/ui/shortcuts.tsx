@@ -135,6 +135,18 @@ export function ShortcutEditor({
           </Select>
         </Field>
       </div>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={!!draft.expose}
+          onChange={e => set({ expose: e.target.checked || undefined })}
+        />
+        <span>
+          {t('shortcut.expose')}
+          <span className="block text-xs text-nb-muted">{t('shortcut.exposeHint')}</span>
+        </span>
+      </label>
       {error ? (
         <p role="alert" className="text-xs text-red-700 dark:text-red-300">
           {error}

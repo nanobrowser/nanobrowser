@@ -5,7 +5,9 @@ import type { LoopEnd } from '@src/agent/loop';
 import type { HostPort } from '@src/agent/ports';
 import type { Session, UserStepDetails } from '@src/browser-control';
 import { agentSystemPrompt } from '@src/agent/prompt';
-import { toolsForRun } from '@src/agent/tools';
+import { jevShouldFinish } from '@src/llm/jev';
+import { decisionShouldFinish } from '@src/llm/decision';
+import { toolsForRun, READ_TOOL_OUTPUT_TOOL } from '@src/agent/tools';
 import { toDisplay } from '@src/agent/display';
 import {
   activeBranch,
@@ -26,7 +28,7 @@ import {
   titleFrom,
   updateConversation,
 } from '@src/store/conversations';
-import { DEFAULT_SETTINGS, getLive, removeLive, setLive, settingsStorage } from '@src/store/settings';
+import { DEFAULT_SETTINGS, getLive, keysStorage, removeLive, setLive, settingsStorage } from '@src/store/settings';
 import { NOTE_LABEL, RunWriter } from '@src/agent/records';
 import { planRestore, RESTART_NOTE, takenOver } from '@src/agent/restore';
 import { runCompaction } from '@src/agent/compaction';
@@ -43,7 +45,10 @@ import type {
 } from '@src/store/types';
 import { EMPTY_GUARDS, UNFINISHED, ZERO_USAGE, addUsage } from '@src/store/types';
 import type { AttachmentRef, PanelCommand, PanelEventBody } from '@src/ui/protocol';
-import { createAgentSession, layerPort } from './agent-session';
+import { createAgentSession, layerPort, screenshotTab } from './agent-session';
+import { showGuide } from './guide';
+import { parseInstantCommand } from '@src/ui/instant';
+import { setInputHold, setInputWatch } from './input';
 import { TabScope } from './bindings';
 import { PageBorder, injectBorder, listenForBorder } from './border';
 import { addPromptRoute, controllerReady } from './layer';
@@ -55,7 +60,11 @@ import { isNumberedCopy, saveText } from './downloads';
 import { checkSave } from '@src/agent/save-file';
 import { conversationMarkdown, exportName } from '@src/agent/export';
 import { isBlockedSite, quote } from '@src/browser-control';
-import { clearShortcuts, isStartUrl } from '@src/store/shortcuts';
+import { clearShortcuts, isStartUrl, listShortcuts } from '@src/store/shortcuts';
+import { checkMemory, memoryStorage } from '@src/store/memory';
+import { routinesStorage } from '@src/store/routines';
+import { activePersona, personasStorage } from '@src/store/personas';
+import { historyStorage } from '@src/store/history';
 import { OLD_KEYS, UPGRADE_KEY, deleteOldChats } from '@src/store/legacy';
 import { upgradeFromOldVersion } from './upgrade';
 import { WHATS_NEW_KEY } from '@src/store/whats-new';
@@ -67,6 +76,9 @@ import type { Sink } from './journal';
 import { livePair, ModelUnavailable, resolveModel } from './models';
 import { count, deleteKeepingChoices, noteActivity, observe, runEnded, runModel, runStarted } from './analytics';
 import { endOf } from './analytics-payload';
+
+const PAUSED_BY_INPUT = 'Paused · You used the page. Press Resume when you want the agent to go on.';
+const PAUSED_NOTE = 'the user used the page, so the run paused. When resumed, observe the page again before acting.';
 
 export interface PanelConnection {
   tabId: number | null;
@@ -97,6 +109,8 @@ export class RunManager {
   readonly border: PageBorder;
   /** Messages typed while the agent works: one queue per conversation, in the worker. */
   #queues = new Map<string, QueuedMessage[]>();
+  /** Conversations whose run paused because the user used the page. */
+  #pausedByInput = new Set<string>();
   /** The open panels, for what goes to one tab's panel only (a selection). */
   readonly connections = new Set<PanelConnection>();
   /** Selections for a tab whose panel is not open yet, delivered when it subscribes. */
@@ -191,6 +205,7 @@ export class RunManager {
    * the page back: there is no Take over, and a message afterwards carries the task on.
    */
   #stop(conversationId: string): void {
+    this.#pausedByInput.delete(conversationId);
     this.#runs.get(conversationId)?.controller.abort();
     this.broker.withdrawAll(conversationId);
     const returned = this.#queues.get(conversationId)?.splice(0) ?? [];
@@ -263,6 +278,24 @@ export class RunManager {
           return answer === 'given-back' ? 'given-back' : 'cancelled';
         } finally {
           await session.controller.setFileChooserInterception(request.tabId, true);
+        }
+      },
+    };
+  }
+
+  /** The layer port, with the user's page input held back while the agent's own calls run (pause on input). */
+  #guardedLayer(session: Session, guardInput: boolean) {
+    const base = layerPort(session, this.border);
+    if (!guardInput) return base;
+    return {
+      ...base,
+      call: async (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => {
+        const tabId = screenshotTab(session, args) ?? session.activeTabId;
+        if (tabId !== null && tabId !== undefined) await setInputHold(tabId, true).catch(() => undefined);
+        try {
+          return await base.call(tool, args, signal);
+        } finally {
+          if (tabId !== null && tabId !== undefined) await setInputHold(tabId, false).catch(() => undefined);
         }
       },
     };
@@ -479,6 +512,38 @@ export class RunManager {
     }
   }
 
+  /**
+   * Starts a routine from Settings → Routines: a new background tab, a new conversation in Ask mode, and its prompt.
+   * With no panel in view, a notification says when the run needs the user or finishes.
+   */
+  async startRoutine(routine: { prompt: string; startUrl?: string }): Promise<boolean> {
+    const startUrl = routine.startUrl?.trim() || undefined;
+    if (startUrl) {
+      await this.permissions.ready();
+      if (!isStartUrl(startUrl) || isBlockedSite(startUrl, this.permissions.blockedSites())) return false;
+    }
+    const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
+    if (tab.id === undefined) return false;
+    const connection: PanelConnection = { tabId: tab.id, conversationId: null, sink: () => undefined };
+    try {
+      await this.handle(connection, {
+        type: 'send',
+        tabId: tab.id,
+        conversationId: null,
+        text: routine.prompt,
+        attachments: [],
+        context: [],
+        mode: 'ask',
+        model: null,
+        reasoning: 'none',
+      });
+    } finally {
+      connection.unsubscribe?.();
+      connection.unsubscribe = undefined;
+    }
+    return true;
+  }
+
   async handle(connection: PanelConnection, command: PanelCommand): Promise<void> {
     switch (command.type) {
       case 'subscribe':
@@ -519,6 +584,8 @@ export class RunManager {
         return;
       case 'compact':
         return this.#compact(command.conversationId);
+      case 'instant':
+        return this.#instant(connection, command);
       case 'export': {
         const conversation = await getConversation(command.conversationId);
         if (!conversation) return;
@@ -607,6 +674,33 @@ export class RunManager {
           type: 'error',
           message: `The command ${(command as { type: string }).type} is not available.`,
         });
+    }
+  }
+
+  /** A trusted page input from the user: pause the run that owns the tab, if the setting is on. */
+  async pauseForInput(tabId: number): Promise<void> {
+    const conversationId = this.#conversationOfSessionTab(tabId) ?? (await this.scope.conversationOf(tabId));
+    if (!conversationId) return;
+    const run = this.#runs.get(conversationId);
+    if (!run || this.#pausedByInput.has(conversationId)) return;
+    if (!(await settingsStorage.get())?.pauseOnInput) return;
+    this.#pausedByInput.add(conversationId);
+    run.controller.abort();
+  }
+
+  /** A new document in a tab: put the input watcher back if its conversation's run is working and pausing is on. */
+  async refreshInputWatch(tabId: number): Promise<void> {
+    const conversationId = this.#conversationOfSessionTab(tabId) ?? (await this.scope.conversationOf(tabId));
+    if (!conversationId || !this.#runs.has(conversationId)) return;
+    if (!(await settingsStorage.get())?.pauseOnInput) return;
+    await setInputWatch(tabId, true);
+  }
+
+  /** Turns the page input watchers on or off for a conversation's tabs. */
+  async #watchInputs(conversationId: string, status: string): Promise<void> {
+    const enabled = status === 'running' && !!(await settingsStorage.get())?.pauseOnInput;
+    for (const tabId of await this.scope.tabsOf(conversationId)) {
+      await setInputWatch(tabId, enabled).catch(() => undefined);
     }
   }
 
@@ -733,6 +827,10 @@ export class RunManager {
       for (const c of await listConversations()) await this.#delete(c.id, false);
       await deleteEverything();
       await clearShortcuts();
+      await memoryStorage.set([]);
+      await routinesStorage.set([]);
+      await personasStorage.set({ activeId: null, items: [] });
+      await historyStorage.set([]);
       // The old conversations go first: with them still there and the upgrade record gone, a worker start in between
       // would run the move again.
       await deleteOldChats();
@@ -1003,8 +1101,64 @@ export class RunManager {
     call: ToolCallRequest,
     signal: AbortSignal,
   ): Promise<{ text: string; isError: boolean }> {
-    if (call.toolName !== 'save_file') return { text: `error: ${call.toolName} is not available.`, isError: true };
     const args = (call.input ?? {}) as Record<string, unknown>;
+    if (call.toolName === 'skill') {
+      const name = typeof args.name === 'string' ? args.name : '';
+      const skill = (await listShortcuts()).find(s => s.expose && s.name === name);
+      if (!skill) {
+        return {
+          text: `error NOT_FOUND (no skill loaded)\nThere is no skill named ${JSON.stringify(name)}.`,
+          isError: true,
+        };
+      }
+      return { text: `skill /${skill.name}\n\n${skill.text.slice(0, 20_000)}`, isError: false };
+    }
+    if (call.toolName === 'todo') {
+      const raw = Array.isArray(args.items) ? args.items : [];
+      const items = raw.slice(0, 40).flatMap(item => {
+        const rec = (item ?? {}) as Record<string, unknown>;
+        const text = typeof rec.text === 'string' ? rec.text.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+        if (!text) return [];
+        const status = rec.status === 'done' || rec.status === 'in_progress' ? rec.status : 'pending';
+        return [{ text, status }];
+      });
+      if (!items.length) {
+        return {
+          text: 'error INVALID_ARGUMENT (no task list set)\nSend at least one item with text and status.',
+          isError: true,
+        };
+      }
+      const done = items.filter(i => i.status === 'done').length;
+      const lines = items.map(
+        i => `- [${i.status === 'done' ? 'x' : i.status === 'in_progress' ? '~' : ' '}] ${i.text}`,
+      );
+      return { text: `todo · ${done}/${items.length} done\n${lines.join('\n')}`, isError: false };
+    }
+    if (call.toolName === 'remember') {
+      const existing = await memoryStorage.get();
+      const check = checkMemory(typeof args.text === 'string' ? args.text : '', existing);
+      if (!check.ok) return { text: `error INVALID_ARGUMENT (nothing saved)\n${check.reason}`, isError: true };
+      if (existing.some(n => n.text.toLowerCase() === check.text.toLowerCase())) {
+        return { text: `remember · already saved: ${check.text}`, isError: false };
+      }
+      const note = { id: newId(), text: check.text, createdAt: new Date().toISOString() };
+      await memoryStorage.set([...existing, note]);
+      return { text: `remember · saved: ${note.text}`, isError: false };
+    }
+    if (call.toolName === 'forget') {
+      const id = typeof args.id === 'string' ? args.id : '';
+      const existing = await memoryStorage.get();
+      const found = existing.find(n => n.id === id);
+      if (!found) {
+        return {
+          text: `error NOT_FOUND (nothing deleted)\nThere is no saved note with id ${JSON.stringify(id)}.`,
+          isError: true,
+        };
+      }
+      await memoryStorage.set(existing.filter(n => n.id !== id));
+      return { text: `forget · deleted: ${found.text}`, isError: false };
+    }
+    if (call.toolName !== 'save_file') return { text: `error: ${call.toolName} is not available.`, isError: true };
     const check = checkSave(args);
     if (!check.ok) return { text: `error INVALID_ARGUMENT (nothing saved)\n${check.reason}`, isError: true };
     const content = String(args.content);
@@ -1113,6 +1267,57 @@ export class RunManager {
       ref,
       preview: await thumbnail(data.base64, mimeType),
     });
+  }
+
+  /**
+   * An instant command: one layer call with no model. The user's line is kept in the conversation and the result
+   * follows as a notice. A run already working in the tab is left alone: the panel only sends these while idle.
+   */
+  async #instant(connection: PanelConnection, command: Extract<PanelCommand, { type: 'instant' }>): Promise<void> {
+    const cmd = parseInstantCommand(command.text);
+    if (!cmd) return;
+    const text = command.text.trim();
+    let conversation = command.conversationId ? await getConversation(command.conversationId) : undefined;
+    if (conversation && !(await this.#takeUp(connection, conversation.id))) return;
+    if (!conversation) {
+      conversation = await createConversation({ mode: 'ask', tabs: [command.tabId] });
+      await this.#subscribe(connection, command.tabId, conversation.id);
+      await this.scope.add(conversation.id, command.tabId, 'start', { move: true });
+    }
+    const conversationId = conversation.id;
+    if (this.#runs.has(conversationId)) return;
+    const entry = await appendEntry(conversationId, {
+      type: 'message',
+      message: { role: 'user', parts: [{ type: 'text', text }] },
+    });
+    if (!conversation.title && !conversation.titleByUser) {
+      const updated = await updateConversation(conversationId, { title: titleFrom(text) });
+      if (updated) this.emit(conversationId, { type: 'conversation', conversation: updated });
+    }
+    this.emit(conversationId, {
+      type: 'message_end',
+      entry: { kind: 'user', id: entry.id, text, at: entry.at },
+    });
+    const controller = await controllerReady;
+    await this.permissions.ready();
+    const session = createAgentSession(controller, {
+      urlPolicy: { allow: [], deny: [], blocked: this.permissions.blockedSites() },
+    });
+    let result: { ok: boolean; text: string };
+    try {
+      void session.shareTab(command.tabId);
+      result = await session.call(cmd.tool, { ...cmd.args, tabId: command.tabId });
+    } catch (error) {
+      result = { ok: false, text: String((error as Error)?.message ?? error) };
+    } finally {
+      await controller.closeSession(session);
+    }
+    const shown = result.text.replace(/<<<[^>]*>>>\n?/g, '').trim();
+    await this.#notice(
+      conversationId,
+      shown.length > 4000 ? `${shown.slice(0, 4000)}…` : shown,
+      result.ok ? 'info' : 'error',
+    );
   }
 
   /**
@@ -1239,6 +1444,7 @@ export class RunManager {
     this.emit(record.conversationId, { type: 'run_status', status, reason, startedAt: record.startedAt });
     await this.scope.status(record.conversationId, status, conversation?.title ?? '');
     void this.border.status(record.conversationId, status).catch(() => undefined);
+    void this.#watchInputs(record.conversationId, status).catch(() => undefined);
   }
 
   /** Continue and Resume: a new run on the same context, opened by a note. */
@@ -1299,7 +1505,28 @@ export class RunManager {
         this.#modes.set(conversationId, conversation.mode);
         const session = await this.#openSession(conversationId);
         record.tabs = session.tabIds();
-        const tools = toolsForRun({ vision: model.profile.vision });
+        const skills = (await listShortcuts())
+          .filter(s => s.expose)
+          .map(s => ({ name: s.name, description: s.description.trim().slice(0, 200) }));
+        const memories = (await memoryStorage.get()).map(m => ({ id: m.id, text: m.text }));
+        const persona = activePersona(await personasStorage.get());
+        const jevKey = settings.jevEnabled ? (await keysStorage.get()).jev : undefined;
+        const jevThreshold = Math.min(0.99, Math.max(0.5, settings.jevThreshold || 0.85));
+        // The finish check: Jev when it has a key, else the chosen decision model. A model that cannot run is skipped.
+        const decision =
+          !jevKey && settings.decisionModel
+            ? await resolveModel({ model: settings.decisionModel, reasoning: 'none' }).catch(() => undefined)
+            : undefined;
+        const shouldFinish = jevKey
+          ? (state: string) => jevShouldFinish(jevKey, state, jevThreshold, controller.signal)
+          : decision
+            ? (state: string) => decisionShouldFinish(decision.chat, state, controller.signal)
+            : undefined;
+        const tools = toolsForRun({
+          vision: model.profile.vision,
+          skills,
+          agentTools: settings.tokenSaver ? [READ_TOOL_OUTPUT_TOOL] : [],
+        });
         const loop = new AgentLoop({
           conversationId,
           runId,
@@ -1309,14 +1536,26 @@ export class RunManager {
             responseLanguage: settings.responseLanguage,
             tools: tools.map(t => t.name),
             customInstructions: settings.customInstructions,
+            skills,
+            memories,
+            persona: persona ? { name: persona.name, instructions: persona.instructions } : undefined,
+            tokenSaver: settings.tokenSaver,
+            guideMode: settings.guideMode,
+            dryRun: settings.dryRun,
+            singleTab: settings.singleTab,
           }),
           tools,
           mode: () => this.#modes.get(conversationId) ?? conversation.mode,
-          layer: layerPort(session, this.border),
+          layer: this.#guardedLayer(session, settings.pauseOnInput),
           host: this.#host(conversationId, session),
           signal: controller.signal,
           emit: event => this.emit(conversationId, event),
           turnCap: settings.turnCap,
+          tokenSaver: settings.tokenSaver,
+          dryRun: settings.dryRun,
+          singleTab: settings.singleTab,
+          ...(settings.guideMode ? { guide: (call: ToolCallRequest) => showGuide(session, call) } : {}),
+          ...(shouldFinish ? { finishCheck: { shouldFinish } } : {}),
           thumbnail,
           agentTool: (call, signal) => this.#agentTool(conversationId, call, signal),
           restore: restore ? { debt: restore.debt as DebtEntry[], guards: restore.guards } : undefined,
@@ -1337,11 +1576,18 @@ export class RunManager {
         record.debt = loop.debt;
         record.guards = loop.guards.state;
         if (end.status === 'failed' && end.reason) await this.#notice(conversationId, end.reason, 'error');
-        if (end.status === 'stopped') {
-          await this.#notice(conversationId, STOPPED_BY_USER, 'info');
-          await new RunWriter(conversationId, runId).appNote(STOPPED_NOTE);
+        const paused = this.#pausedByInput.delete(conversationId);
+        if (end.status === 'stopped' && paused) {
+          await this.#notice(conversationId, PAUSED_BY_INPUT, 'info');
+          await new RunWriter(conversationId, runId).appNote(PAUSED_NOTE);
+          await this.#setStatus(record, 'interrupted', 'paused');
+        } else {
+          if (end.status === 'stopped') {
+            await this.#notice(conversationId, STOPPED_BY_USER, 'info');
+            await new RunWriter(conversationId, runId).appNote(STOPPED_NOTE);
+          }
+          await this.#setStatus(record, end.status, end.reason);
         }
-        await this.#setStatus(record, end.status, end.reason);
         if (end.status !== 'stopped' && !(await this.#inView(conversationId))) {
           await notifyFinished(conversationId, end.outcome === 'success', (await this.scope.tabsOf(conversationId))[0]);
         }

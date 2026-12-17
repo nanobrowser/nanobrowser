@@ -169,6 +169,16 @@ describe('readModelInfo', () => {
     expect(init.headers['anthropic-dangerous-direct-browser-access']).toBe('true');
   });
 
+  it("asks an Anthropic card's own address when it has one", async () => {
+    const fetch = answer(ANTHROPIC_OPUS_5_5);
+    await readModelInfo(
+      { kind: 'anthropic', modelName: 'claude-opus-5-5', apiKey: 'k', baseUrl: 'https://proxy.example/v1' },
+      fetch,
+    );
+    const [url] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(url).toBe('https://proxy.example/v1/models/claude-opus-5-5');
+  });
+
   it('finds the model in an OpenAI-compatible list by its id', async () => {
     const fetch = answer({
       data: [{ id: 'other' }, { id: 'kimi-k3', context_length: 1_048_576, supports_reasoning: true }],
@@ -179,6 +189,16 @@ describe('readModelInfo', () => {
     );
     expect(facts).toEqual({ contextWindow: 1_048_576, reasons: true });
     expect((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe('https://api.moonshot.ai/v1/models');
+  });
+
+  it('reads LM Studio’s model, keeping the maximum window it reports', async () => {
+    const fetch = answer({
+      data: [{ id: 'flint', type: 'llm', max_context_length: 262_144, loaded_context_length: 262_144 }],
+    });
+    const facts = await readModelInfo({ kind: 'lmstudio', modelName: 'flint' }, fetch);
+    // The maximum is the model's capability; detection reads the window actually loaded, and lowers this one to it.
+    expect(facts).toEqual({ contextWindow: 262_144, vision: false });
+    expect((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe('http://localhost:1234/api/v0/models');
   });
 
   it('reads nothing for OpenAI, a failed request or a missing model', async () => {

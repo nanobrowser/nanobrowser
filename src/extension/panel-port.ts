@@ -9,7 +9,10 @@ export function listenForPanels(manager: RunManager): void {
   const panelUrl = chrome.runtime.getURL('/sidepanel.html');
   chrome.runtime.onConnect.addListener(port => {
     if (port.name !== PANEL_PORT_NAME) return;
-    if (port.sender?.id !== chrome.runtime.id || !port.sender?.url?.startsWith(panelUrl)) {
+    const senderUrl = port.sender?.url ?? '';
+    const samePanel =
+      senderUrl === panelUrl || senderUrl.startsWith(`${panelUrl}?`) || senderUrl.startsWith(`${panelUrl}#`);
+    if (port.sender?.id !== chrome.runtime.id || !samePanel) {
       port.disconnect();
       return;
     }
@@ -18,7 +21,14 @@ export function listenForPanels(manager: RunManager): void {
       tabId: null,
       conversationId: null,
       sink: (event: PanelEvent) => {
-        if (open) port.postMessage(event);
+        if (!open) return;
+        try {
+          port.postMessage(event);
+        } catch {
+          // The panel closed between the disconnect event and this write.
+          open = false;
+          manager.connections.delete(connection);
+        }
       },
     };
     manager.connections.add(connection);

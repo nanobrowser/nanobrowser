@@ -11,6 +11,7 @@ import { setLanguage, t, useLanguage } from '@src/ui/i18n';
 import { applyTheme } from '@src/ui/theme';
 import { PanelClient, panelTabId } from './client';
 import { Composer, pickModel, sameModel } from './Composer';
+import { parseInstantCommand } from '@src/ui/instant';
 import type { LauncherItem, ModelChoice, PendingFile } from './Composer';
 import { attachmentKind, MAX_FILE, MAX_FILES } from '@src/store/attachments';
 import { voiceLanguage, voiceSetup } from '@src/ui/voice';
@@ -18,6 +19,8 @@ import { transcribeAudio } from '@src/llm/transcribe';
 import { newId, putBlob } from '@src/store/conversations';
 import { INITIAL, isActive, reduce } from './state';
 import { Transcript } from './Transcript';
+import { TaskList } from './TaskList';
+import { latestTasks } from './task-list';
 import { HistoryDrawer } from './History';
 import { Cards, containsCardNumber } from './Cards';
 import { NoticeCard } from './NoticeCard';
@@ -300,6 +303,11 @@ export function App() {
       return;
     }
     if (text.trim() === '/new') return newChat();
+    // Instant commands run one layer call in the worker with no model (scroll, back, reload, tabs ...).
+    if (!active && parseInstantCommand(text)) {
+      startRun({ type: 'instant', tabId: client.tabId, conversationId: state.conversationId, text });
+      return;
+    }
     if (active && state.conversationId) {
       client.send({
         type: 'queue',
@@ -356,6 +364,7 @@ export function App() {
     ? pinned.map(s => ({ key: s.id, label: s.description || `/${s.name}`, title: s.text, run: () => runShortcut(s) }))
     : STARTERS.map(s => ({ key: s.label, label: t(s.label), title: t(s.text), run: () => sendMessage(t(s.text)) }));
   const empty = !state.entries.length && !state.streaming;
+  const tasks = latestTasks(state.entries);
 
   return (
     <div className={`flex h-full flex-col${empty && state.loaded ? ' nb-start' : ''}`}>
@@ -401,6 +410,7 @@ export function App() {
           </button>
         </div>
       ) : null}
+      {tasks.length ? <TaskList items={tasks} /> : null}
       {!empty ? (
         <Transcript
           entries={state.entries}

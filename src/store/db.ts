@@ -18,7 +18,8 @@ export const DB_VERSION = 1;
 let opening: Promise<IDBPDatabase<NanoDB>> | null = null;
 
 export function db(): Promise<IDBPDatabase<NanoDB>> {
-  opening ??= openDB<NanoDB>(DB_NAME, DB_VERSION, {
+  if (opening) return opening;
+  const pending = openDB<NanoDB>(DB_NAME, DB_VERSION, {
     upgrade(database, oldVersion) {
       if (oldVersion < 1) {
         database.createObjectStore('conversations', { keyPath: 'id' }).createIndex('updatedAt', 'updatedAt');
@@ -30,11 +31,21 @@ export function db(): Promise<IDBPDatabase<NanoDB>> {
     },
     blocking() {
       // A newer version is waiting: let it open.
-      void opening?.then(d => d.close());
+      void opening
+        ?.then(d => d.close())
+        .catch(() => undefined)
+        .finally(() => {
+          if (opening === pending) opening = null;
+        });
       opening = null;
     },
+  }).catch(error => {
+    // A failed open (a blocked upgrade, a transient profile error) must not poison every later call.
+    if (opening === pending) opening = null;
+    throw error;
   });
-  return opening;
+  opening = pending;
+  return pending;
 }
 
 /** For tests: forget the open connection. */

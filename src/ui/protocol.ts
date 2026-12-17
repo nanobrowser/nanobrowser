@@ -54,6 +54,8 @@ export type PanelCommand =
   | { type: 'unqueue'; conversationId: string; id: string }
   | { type: 'new-chat'; tabId: number }
   | { type: 'compact'; conversationId: string }
+  /** A slash command the layer runs with no model call (scroll, back, reload, tabs and so on). */
+  | { type: 'instant'; tabId: number; conversationId: string | null; text: string }
   | { type: 'stop' | 'resume' | 'continue'; conversationId: string }
   | { type: 'answer'; promptId: string; answer: unknown }
   | { type: 'edit' | 'restart'; conversationId: string; entryId: string; text?: string }
@@ -89,6 +91,8 @@ export interface ToolRow {
   text?: string;
   /** How a write was allowed. */
   allowedBy?: 'user' | 'site-rule' | 'auto';
+  /** How long the call took, in ms; absent while it runs or for a skipped call. */
+  durationMs?: number;
   /** A screenshot's thumbnail, as a data URL. */
   thumbnail?: string;
 }

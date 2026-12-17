@@ -3,22 +3,32 @@
 const slots = new Map<string, { active: number; queue: Array<() => void> }>();
 
 /** Runs `fn` when one of `max` slots for `key` is free. */
+function abortError(): Error {
+  return Object.assign(new Error('aborted while waiting for the server'), { name: 'AbortError' });
+}
+
 export async function withSlot<T>(key: string, max: number, fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (signal?.aborted) throw abortError();
   let slot = slots.get(key);
   if (!slot) slots.set(key, (slot = { active: 0, queue: [] }));
   const s = slot;
-  if (s.active >= max) {
+  const limit = Number.isFinite(max) ? Math.max(1, Math.floor(max)) : 1;
+  if (s.active >= limit) {
     await new Promise<void>((resolve, reject) => {
-      const go = () => resolve();
-      s.queue.push(go);
-      signal?.addEventListener('abort', () => {
+      const onAbort = () => {
         const i = s.queue.indexOf(go);
         if (i >= 0) s.queue.splice(i, 1);
-        reject(Object.assign(new Error('aborted while waiting for the server'), { name: 'AbortError' }));
-      });
+        reject(abortError());
+      };
+      const go = () => {
+        signal?.removeEventListener('abort', onAbort);
+        s.active++;
+        resolve();
+      };
+      s.queue.push(go);
+      signal?.addEventListener('abort', onAbort, { once: true });
     });
-  }
-  s.active++;
+  } else s.active++;
   try {
     return await fn();
   } finally {

@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  anthropicBaseUrl,
   bedrockProblem,
   bedrockRegion,
   createModel,
+  promptCacheKey,
   openAICompatibleBaseUrl,
   parseBedrockKey,
   redactingFetch,
@@ -61,6 +63,18 @@ describe('providers', () => {
     expect(r.body.max_tokens).toBe(1000);
   });
 
+  it('Anthropic: a card with an address of its own sends there, with the same headers', async () => {
+    const r = await capture({
+      kind: 'anthropic',
+      modelName: 'claude-sonnet-5-5',
+      apiKey: 'k',
+      baseUrl: 'https://proxy.example/anthropic/',
+    });
+    expect(r.url).toBe('https://proxy.example/anthropic/v1/messages');
+    expect(r.headers.get('x-api-key')).toBe('k');
+    expect(r.headers.get('anthropic-dangerous-direct-browser-access')).toBe('true');
+  });
+
   it('Gemini: streamGenerateContent with the key header', async () => {
     const r = await capture({ kind: 'gemini', modelName: 'gemini-3-flash', apiKey: 'g' });
     expect(r.url).toContain('generativelanguage.googleapis.com');
@@ -72,8 +86,16 @@ describe('providers', () => {
     const r = await capture({ kind: 'openai', modelName: 'gpt-6-luna', apiKey: 'o' });
     expect(r.url).toBe('https://api.openai.com/v1/responses');
     expect(r.body.store).toBe(false);
+    expect(r.body.prompt_cache_key).toBe(promptCacheKey({ kind: 'openai', modelName: 'gpt-6-luna' }));
     const [done] = r.body.tools as Array<{ type: string; name: string; strict?: boolean }>;
     expect(done).toMatchObject({ type: 'function', name: 'done', strict: false });
+  });
+
+  it('prompt cache keys are stable per provider, model and endpoint and reveal none of them', () => {
+    const a = promptCacheKey({ kind: 'openai', modelName: 'gpt-6-luna', baseUrl: 'https://api.openai.com/v1' });
+    expect(a).toBe(promptCacheKey({ kind: 'openai', modelName: 'gpt-6-luna', baseUrl: 'https://api.openai.com/v1' }));
+    expect(a).toMatch(/^nb-[0-9a-f]{8}$/);
+    expect(a).not.toBe(promptCacheKey({ kind: 'openai', modelName: 'gpt-6-sol' }));
   });
 
   it('OpenAI: a tool call goes back in history without its item id', async () => {
@@ -115,6 +137,8 @@ describe('providers', () => {
     const r = await capture({ kind: 'ollama', modelName: 'qwen3:8b', baseUrl: 'http://localhost:11434' });
     expect(r.url).toBe('http://localhost:11434/v1/chat/completions');
     expect(r.body.model).toBe('qwen3:8b');
+    // A server that needs no key gets no bearer token: none is invented in its name.
+    expect(r.headers.get('authorization')).toBeNull();
   });
 
   it('a custom OpenAI-compatible endpoint uses its base URL as is', async () => {
@@ -125,6 +149,12 @@ describe('providers', () => {
       apiKey: 'x',
     });
     expect(r.url).toBe('http://10.0.0.2:8000/v1/chat/completions');
+  });
+
+  it('a custom OpenAI-compatible endpoint without a key sends no Authorization header', async () => {
+    const r = await capture({ kind: 'openai-compatible', modelName: 'm', baseUrl: 'http://10.0.0.2:8000/v1' });
+    expect(r.url).toBe('http://10.0.0.2:8000/v1/chat/completions');
+    expect(r.headers.get('authorization')).toBeNull();
   });
 
   it('Bedrock API key: bearer auth on the regional runtime', async () => {
@@ -223,6 +253,32 @@ describe('providers', () => {
     expect(r.url).toBe('https://openrouter.ai/api/v1/chat/completions');
     expect(r.headers.get('x-title')).toBe('Nanobrowser');
   });
+
+  it('sends custom headers on an OpenAI-compatible provider, beside its key', async () => {
+    const r = await capture({
+      kind: 'openai-compatible',
+      modelName: 'my-model',
+      baseUrl: 'https://gateway.example/v1',
+      apiKey: 'k',
+      headers: { 'X-API-Key': 'abc', 'X-Title': 'My App' },
+    });
+    expect(r.headers.get('authorization')).toBe('Bearer k');
+    expect(r.headers.get('x-api-key')).toBe('abc');
+    expect(r.headers.get('x-title')).toBe('My App');
+  });
+
+  it('OpenRouter without a key fails before any request', async () => {
+    const { fetch, requests } = captureFetch();
+    const result = await streamTurn({
+      chat: createModel({ kind: 'openrouter', modelName: 'anthropic/claude-sonnet-5.5' }, { fetch }),
+      system: 'You are a test.',
+      messages: [{ role: 'user', content: 'hi' }],
+      tools,
+      retry: { attempts: 1, baseMs: 0, maxMs: 0 },
+    });
+    expect(requests).toEqual([]);
+    expect(result.error?.message).toMatch(/^OpenRouter needs an API key/);
+  });
 });
 
 describe('redactingFetch', () => {
@@ -262,6 +318,14 @@ describe('helpers', () => {
     expect(openAICompatibleBaseUrl('ollama')).toBe('http://localhost:11434/v1');
     expect(openAICompatibleBaseUrl('ollama', 'http://box:11434/')).toBe('http://box:11434/v1');
     expect(openAICompatibleBaseUrl('lmstudio', 'http://localhost:1234/v1')).toBe('http://localhost:1234/v1');
+  });
+
+  it("builds an Anthropic card's API root, with or without /v1 typed", () => {
+    expect(anthropicBaseUrl()).toBeUndefined();
+    expect(anthropicBaseUrl('  ')).toBeUndefined();
+    expect(anthropicBaseUrl('https://proxy.example')).toBe('https://proxy.example/v1');
+    expect(anthropicBaseUrl(' https://proxy.example/anthropic/ ')).toBe('https://proxy.example/anthropic/v1');
+    expect(anthropicBaseUrl('https://proxy.example/v1/')).toBe('https://proxy.example/v1');
   });
 
   it('reads a Bedrock region and splits an access key from a bearer key', () => {
