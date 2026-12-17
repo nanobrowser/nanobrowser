@@ -78,8 +78,8 @@ export interface LoopOptions {
   singleTab?: boolean;
   /** Guide-only mode: page actions are not dispatched; this shows the step to the user and returns the line for the model. */
   guide?: (call: ToolCallRequest, kind: ToolKind) => Promise<string>;
-  /** Jev fast mode: when \`shouldFinish\` says yes, the turn offers only \`done\`. */
-  jev?: { shouldFinish: (state: string) => Promise<boolean> };
+  /** Fast finish check (Jev, or a decision model): when \`shouldFinish\` says yes, the turn offers only \`done\`. */
+  finishCheck?: { shouldFinish: (state: string) => Promise<boolean> };
   /** The conversation's mode, for the page header; only the user changes it. */
   mode?: () => PermissionMode;
   now?: () => Date;
@@ -828,11 +828,11 @@ export class AgentLoop {
         this.#turns++;
         emit({ type: 'turn_start', turn: this.#turns });
         let sent = check.request ?? request;
-        // Jev fast mode: once a tool result exists and nothing is unverified, ask Jev if the task is finished. A
+        // Fast finish check: once a tool result exists and nothing is unverified, ask whether the task is finished. A
         // confident yes offers only `done`, so the next turn writes the answer instead of more tool calls.
-        if (this.options.jev && this.#turns > 0 && !this.#debt.some(d => d.state === 'open')) {
+        if (this.options.finishCheck && this.#turns > 0 && !this.#debt.some(d => d.state === 'open')) {
           const state = await this.#jevState();
-          if (state && (await this.options.jev.shouldFinish(state).catch(() => false))) {
+          if (state && (await this.options.finishCheck.shouldFinish(state).catch(() => false))) {
             sent = { ...sent, tools: [DONE_TOOL] };
           }
         }
@@ -908,7 +908,7 @@ export class AgentLoop {
     }
   }
 
-  /** The user's task and the newest tool result, as Jev's state; null when there is no tool result yet. */
+  /** The user's task and the newest tool result, as the finish check's state; null when there is no tool result yet. */
   async #jevState(): Promise<string | null> {
     const branch = await activeBranch(this.options.conversationId);
     let task = '';

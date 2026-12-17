@@ -576,5 +576,8 @@
   "general.singleTab": "單分頁模式",
   "general.singleTabHint": "代理程式只在目前分頁中工作，不會開啟、關閉或切換分頁。",
   "general.pauseOnInput": "我操作頁面時暫停",
-  "general.pauseOnInputHint": "代理程式工作時，如果您在頁面中點擊、輸入或捲動，執行會暫停。按「繼續」即可恢復。"
+  "general.pauseOnInputHint": "代理程式工作時，如果您在頁面中點擊、輸入或捲動，執行會暫停。按「繼續」即可恢復。",
+  "general.decisionModel": "快速決策模型",
+  "general.decisionModelHint": "一個成本較低的模型，在每一步後檢查任務是否已完成。如果它回答是，代理程式會直接回答而不再執行動作。開啟 Jev 快速模式時優先使用 Jev。",
+  "general.decisionModelNone": "無"
 }
