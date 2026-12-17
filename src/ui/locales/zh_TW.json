@@ -574,5 +574,7 @@
   "launcher.cmd.scroll-bottom": "捲動到底部",
   "launcher.cmd.tabs": "列出此對話的分頁",
   "general.singleTab": "單分頁模式",
-  "general.singleTabHint": "代理程式只在目前分頁中工作，不會開啟、關閉或切換分頁。"
+  "general.singleTabHint": "代理程式只在目前分頁中工作，不會開啟、關閉或切換分頁。",
+  "general.pauseOnInput": "我操作頁面時暫停",
+  "general.pauseOnInputHint": "代理程式工作時，如果您在頁面中點擊、輸入或捲動，執行會暫停。按「繼續」即可恢復。"
 }

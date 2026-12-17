@@ -44,9 +44,10 @@ import type {
 } from '@src/store/types';
 import { EMPTY_GUARDS, UNFINISHED, ZERO_USAGE, addUsage } from '@src/store/types';
 import type { AttachmentRef, PanelCommand, PanelEventBody } from '@src/ui/protocol';
-import { createAgentSession, layerPort } from './agent-session';
+import { createAgentSession, layerPort, screenshotTab } from './agent-session';
 import { showGuide } from './guide';
 import { parseInstantCommand } from '@src/ui/instant';
+import { setInputHold, setInputWatch } from './input';
 import { TabScope } from './bindings';
 import { PageBorder, injectBorder, listenForBorder } from './border';
 import { addPromptRoute, controllerReady } from './layer';
@@ -74,6 +75,9 @@ import type { Sink } from './journal';
 import { livePair, ModelUnavailable, resolveModel } from './models';
 import { count, deleteKeepingChoices, noteActivity, observe, runEnded, runModel, runStarted } from './analytics';
 import { endOf } from './analytics-payload';
+
+const PAUSED_BY_INPUT = 'Paused · You used the page. Press Resume when you want the agent to go on.';
+const PAUSED_NOTE = 'the user used the page, so the run paused. When resumed, observe the page again before acting.';
 
 export interface PanelConnection {
   tabId: number | null;
@@ -104,6 +108,8 @@ export class RunManager {
   readonly border: PageBorder;
   /** Messages typed while the agent works: one queue per conversation, in the worker. */
   #queues = new Map<string, QueuedMessage[]>();
+  /** Conversations whose run paused because the user used the page. */
+  #pausedByInput = new Set<string>();
   /** The open panels, for what goes to one tab's panel only (a selection). */
   readonly connections = new Set<PanelConnection>();
   /** Selections for a tab whose panel is not open yet, delivered when it subscribes. */
@@ -198,6 +204,7 @@ export class RunManager {
    * the page back: there is no Take over, and a message afterwards carries the task on.
    */
   #stop(conversationId: string): void {
+    this.#pausedByInput.delete(conversationId);
     this.#runs.get(conversationId)?.controller.abort();
     this.broker.withdrawAll(conversationId);
     const returned = this.#queues.get(conversationId)?.splice(0) ?? [];
@@ -270,6 +277,24 @@ export class RunManager {
           return answer === 'given-back' ? 'given-back' : 'cancelled';
         } finally {
           await session.controller.setFileChooserInterception(request.tabId, true);
+        }
+      },
+    };
+  }
+
+  /** The layer port, with the user's page input held back while the agent's own calls run (pause on input). */
+  #guardedLayer(session: Session, guardInput: boolean) {
+    const base = layerPort(session, this.border);
+    if (!guardInput) return base;
+    return {
+      ...base,
+      call: async (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => {
+        const tabId = screenshotTab(session, args) ?? session.activeTabId;
+        if (tabId !== null && tabId !== undefined) await setInputHold(tabId, true).catch(() => undefined);
+        try {
+          return await base.call(tool, args, signal);
+        } finally {
+          if (tabId !== null && tabId !== undefined) await setInputHold(tabId, false).catch(() => undefined);
         }
       },
     };
@@ -648,6 +673,33 @@ export class RunManager {
           type: 'error',
           message: `The command ${(command as { type: string }).type} is not available.`,
         });
+    }
+  }
+
+  /** A trusted page input from the user: pause the run that owns the tab, if the setting is on. */
+  async pauseForInput(tabId: number): Promise<void> {
+    const conversationId = this.#conversationOfSessionTab(tabId) ?? (await this.scope.conversationOf(tabId));
+    if (!conversationId) return;
+    const run = this.#runs.get(conversationId);
+    if (!run || this.#pausedByInput.has(conversationId)) return;
+    if (!(await settingsStorage.get())?.pauseOnInput) return;
+    this.#pausedByInput.add(conversationId);
+    run.controller.abort();
+  }
+
+  /** A new document in a tab: put the input watcher back if its conversation's run is working and pausing is on. */
+  async refreshInputWatch(tabId: number): Promise<void> {
+    const conversationId = this.#conversationOfSessionTab(tabId) ?? (await this.scope.conversationOf(tabId));
+    if (!conversationId || !this.#runs.has(conversationId)) return;
+    if (!(await settingsStorage.get())?.pauseOnInput) return;
+    await setInputWatch(tabId, true);
+  }
+
+  /** Turns the page input watchers on or off for a conversation's tabs. */
+  async #watchInputs(conversationId: string, status: string): Promise<void> {
+    const enabled = status === 'running' && !!(await settingsStorage.get())?.pauseOnInput;
+    for (const tabId of await this.scope.tabsOf(conversationId)) {
+      await setInputWatch(tabId, enabled).catch(() => undefined);
     }
   }
 
@@ -1391,6 +1443,7 @@ export class RunManager {
     this.emit(record.conversationId, { type: 'run_status', status, reason, startedAt: record.startedAt });
     await this.scope.status(record.conversationId, status, conversation?.title ?? '');
     void this.border.status(record.conversationId, status).catch(() => undefined);
+    void this.#watchInputs(record.conversationId, status).catch(() => undefined);
   }
 
   /** Continue and Resume: a new run on the same context, opened by a note. */
@@ -1482,7 +1535,7 @@ export class RunManager {
           }),
           tools,
           mode: () => this.#modes.get(conversationId) ?? conversation.mode,
-          layer: layerPort(session, this.border),
+          layer: this.#guardedLayer(session, settings.pauseOnInput),
           host: this.#host(conversationId, session),
           signal: controller.signal,
           emit: event => this.emit(conversationId, event),
@@ -1518,11 +1571,18 @@ export class RunManager {
         record.debt = loop.debt;
         record.guards = loop.guards.state;
         if (end.status === 'failed' && end.reason) await this.#notice(conversationId, end.reason, 'error');
-        if (end.status === 'stopped') {
-          await this.#notice(conversationId, STOPPED_BY_USER, 'info');
-          await new RunWriter(conversationId, runId).appNote(STOPPED_NOTE);
+        const paused = this.#pausedByInput.delete(conversationId);
+        if (end.status === 'stopped' && paused) {
+          await this.#notice(conversationId, PAUSED_BY_INPUT, 'info');
+          await new RunWriter(conversationId, runId).appNote(PAUSED_NOTE);
+          await this.#setStatus(record, 'interrupted', 'paused');
+        } else {
+          if (end.status === 'stopped') {
+            await this.#notice(conversationId, STOPPED_BY_USER, 'info');
+            await new RunWriter(conversationId, runId).appNote(STOPPED_NOTE);
+          }
+          await this.#setStatus(record, end.status, end.reason);
         }
-        await this.#setStatus(record, end.status, end.reason);
         if (end.status !== 'stopped' && !(await this.#inView(conversationId))) {
           await notifyFinished(conversationId, end.outcome === 'success', (await this.scope.tabsOf(conversationId))[0]);
         }

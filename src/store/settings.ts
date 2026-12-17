@@ -44,6 +44,8 @@ export interface Settings {
   syncSettings: boolean;
   /** Compact observations and tool output, and save the trimmed text for read_tool_output. */
   tokenSaver: boolean;
+  /** Pause the run when the user uses the page while the agent works. */
+  pauseOnInput: boolean;
   /** Single-tab mode: the agent may not open, close or switch tabs. */
   singleTab: boolean;
   /** Dry run: the agent previews page actions and changes nothing. */
@@ -75,6 +77,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pageBorder: true,
   syncSettings: true,
   tokenSaver: false,
+  pauseOnInput: false,
   singleTab: false,
   dryRun: false,
   guideMode: false,
