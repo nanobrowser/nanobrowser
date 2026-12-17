@@ -1,5 +1,6 @@
-# Merges upstream's master into this fork's master once a day, and on demand from the Actions tab. Local commits
-# stay; upstream's commits are merged on top of them. A conflict fails the run and leaves master untouched.
+# Merges the latest upstream release (and upstream master) into this fork's master once a day, and on demand from
+# the Actions tab. Local commits stay; upstream's commits are merged on top of them. A conflict fails the run and
+# leaves master untouched. The Latest build workflow then publishes a new rolling latest release.
 name: Sync upstream
 
 on:
@@ -19,22 +20,25 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       # Actions are pinned to a commit, not a tag that could be moved.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: master
           fetch-depth: 0
-      - name: Merge upstream master
+      - name: Merge upstream release and master
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git remote add upstream https://github.com/nanobrowser/nanobrowser.git
-          git fetch upstream master
-          if git merge --no-edit upstream/master; then
+          release_tag=$(gh release view --repo nanobrowser/nanobrowser --json tagName --jq .tagName)
+          git fetch upstream master "refs/tags/${release_tag}:refs/tags/${release_tag}"
+          if git merge --no-edit "refs/tags/${release_tag}" && git merge --no-edit upstream/master; then
             git push origin HEAD:master
           else
-            echo 'Upstream master conflicts with this fork; resolve it by hand.' >&2
+            echo "Upstream release ${release_tag} or master conflicts with this fork; resolve it by hand." >&2
             git merge --abort
             exit 1
           fi

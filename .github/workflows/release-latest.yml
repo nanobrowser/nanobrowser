@@ -8,6 +8,9 @@ on:
   workflow_run:
     workflows: [Sync upstream]
     types: [completed]
+  schedule:
+    # Daily at 04:17 UTC, after the upstream sync, so a new latest build is published every day.
+    - cron: '17 4 * * *'
   workflow_dispatch:
 
 permissions:
