@@ -89,6 +89,8 @@ export interface ToolRow {
   text?: string;
   /** How a write was allowed. */
   allowedBy?: 'user' | 'site-rule' | 'auto';
+  /** How long the call took, in ms; absent while it runs or for a skipped call. */
+  durationMs?: number;
   /** A screenshot's thumbnail, as a data URL. */
   thumbnail?: string;
 }
