@@ -1051,6 +1051,27 @@ export class RunManager {
       }
       return { text: `skill /${skill.name}\n\n${skill.text.slice(0, 20_000)}`, isError: false };
     }
+    if (call.toolName === 'todo') {
+      const raw = Array.isArray(args.items) ? args.items : [];
+      const items = raw.slice(0, 40).flatMap(item => {
+        const rec = (item ?? {}) as Record<string, unknown>;
+        const text = typeof rec.text === 'string' ? rec.text.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+        if (!text) return [];
+        const status = rec.status === 'done' || rec.status === 'in_progress' ? rec.status : 'pending';
+        return [{ text, status }];
+      });
+      if (!items.length) {
+        return {
+          text: 'error INVALID_ARGUMENT (no task list set)\nSend at least one item with text and status.',
+          isError: true,
+        };
+      }
+      const done = items.filter(i => i.status === 'done').length;
+      const lines = items.map(
+        i => `- [${i.status === 'done' ? 'x' : i.status === 'in_progress' ? '~' : ' '}] ${i.text}`,
+      );
+      return { text: `todo · ${done}/${items.length} done\n${lines.join('\n')}`, isError: false };
+    }
     if (call.toolName === 'remember') {
       const existing = await memoryStorage.get();
       const check = checkMemory(typeof args.text === 'string' ? args.text : '', existing);
