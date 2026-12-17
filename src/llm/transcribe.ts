@@ -76,7 +76,7 @@ function voiceModelLabel(id: string, entry: Record<string, unknown>): string {
  * for its `/models` and its speech-to-text entries are kept. Throws with the server's status on failure.
  */
 export async function listProviderVoiceModels(
-  spec: { kind: ProviderKind; apiKey?: string; baseUrl?: string },
+  spec: { kind: ProviderKind; apiKey?: string; baseUrl?: string; headers?: Record<string, string> },
   fetchFn: typeof fetch = fetch,
 ): Promise<VoiceModel[]> {
   const kind = spec.kind;
@@ -85,7 +85,8 @@ export async function listProviderVoiceModels(
   const base = openAICompatibleBaseUrl(kind, spec.baseUrl);
   if (!base) return [];
   const apiKey = spec.apiKey?.trim();
-  const response = await fetchFn(`${base}/models`, apiKey ? { headers: { authorization: `Bearer ${apiKey}` } } : {});
+  const headers = { ...(spec.headers ?? {}), ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) };
+  const response = await fetchFn(`${base}/models`, Object.keys(headers).length ? { headers } : {});
   if (!response.ok)
     throw Object.assign(new Error(`${response.status} ${response.statusText}`.trim()), { status: response.status });
   const body = (await response.json()) as { data?: unknown };
@@ -107,6 +108,7 @@ export interface TranscriptionSpec {
   modelName: string;
   apiKey: string;
   baseUrl?: string;
+  headers?: Record<string, string>;
 }
 
 export interface TranscribeOptions {
@@ -298,6 +300,7 @@ export async function transcribeAudio(
     if (!apiKey.trim() && kind !== 'openai-compatible') throw new Error(`${kind} needs an API key`);
     model = createOpenAI({
       apiKey: apiKey.trim() || 'not-needed',
+      ...(spec.headers && Object.keys(spec.headers).length ? { headers: spec.headers } : {}),
       ...(baseURL ? { baseURL } : {}),
       fetch: options.fetch,
     }).transcription(modelName);

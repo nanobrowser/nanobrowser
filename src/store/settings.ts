@@ -163,6 +163,8 @@ export interface ProviderConfig {
   use?: ProviderUse;
   /** Proxy variables for this provider's calls: HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and NO_PROXY. */
   proxy?: ProxyEnv;
+  /** Extra HTTP headers sent with every call to this provider, for gateways that need them. */
+  headers?: Record<string, string>;
 }
 
 /** The uses a provider has: chosen, limited to what its kind supports. */

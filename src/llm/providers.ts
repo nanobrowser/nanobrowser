@@ -50,6 +50,8 @@ export interface ModelSpec {
   maxOutputTokens?: number;
   /** For a local server: at most this many requests at once to it. */
   maxConcurrent?: number;
+  /** Extra HTTP headers sent with every request to this provider. */
+  headers?: Record<string, string>;
 }
 
 export type ProviderOptions = Record<string, Record<string, unknown>>;
@@ -294,13 +296,15 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
               return base(input, { ...init, headers });
             }
         : (accounting?.fetch ?? base);
+      const headers = {
+        ...(kind === 'openrouter' ? { 'HTTP-Referer': 'https://nanobrowser.ai', 'X-Title': 'Nanobrowser' } : {}),
+        ...(spec.headers ?? {}),
+      };
       const openai = createOpenAI({
         // The SDK refuses an empty key; the placeholder never leaves the machine (see `request`).
         apiKey: apiKey || 'none',
         baseURL: openAICompatibleBaseUrl(kind, spec.baseUrl),
-        ...(kind === 'openrouter'
-          ? { headers: { 'HTTP-Referer': 'https://nanobrowser.ai', 'X-Title': 'Nanobrowser' } }
-          : {}),
+        ...(Object.keys(headers).length ? { headers } : {}),
         // OpenRouter reports a request's cost in its usage when asked.
         fetch: request,
       });

@@ -254,6 +254,19 @@ describe('providers', () => {
     expect(r.headers.get('x-title')).toBe('Nanobrowser');
   });
 
+  it('sends custom headers on an OpenAI-compatible provider, beside its key', async () => {
+    const r = await capture({
+      kind: 'openai-compatible',
+      modelName: 'my-model',
+      baseUrl: 'https://gateway.example/v1',
+      apiKey: 'k',
+      headers: { 'X-API-Key': 'abc', 'X-Title': 'My App' },
+    });
+    expect(r.headers.get('authorization')).toBe('Bearer k');
+    expect(r.headers.get('x-api-key')).toBe('abc');
+    expect(r.headers.get('x-title')).toBe('My App');
+  });
+
   it('OpenRouter without a key fails before any request', async () => {
     const { fetch, requests } = captureFetch();
     const result = await streamTurn({

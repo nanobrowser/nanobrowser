@@ -30,7 +30,12 @@ export function VoiceCard() {
     void Promise.all(
       targets.map(async p => {
         try {
-          const models = await listProviderVoiceModels({ kind: p.kind, apiKey: keys[p.id], baseUrl: p.baseUrl });
+          const models = await listProviderVoiceModels({
+            kind: p.kind,
+            apiKey: keys[p.id],
+            baseUrl: p.baseUrl,
+            ...(p.headers && Object.keys(p.headers).length ? { headers: p.headers } : {}),
+          });
           return [p.id, models] as const;
         } catch {
           return [p.id, []] as const;
