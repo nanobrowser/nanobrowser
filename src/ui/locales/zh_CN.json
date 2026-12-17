@@ -345,6 +345,8 @@
   "shortcut.description": "描述",
   "shortcut.text": "提示",
   "shortcut.textHint": "启动快捷指令时作为你的消息发送。",
+  "shortcut.expose": "允许智能体使用此技能",
+  "shortcut.exposeHint": "当任务与描述匹配时，智能体可以把该快捷指令作为技能加载。",
   "shortcut.startUrl": "起始页面（可选）",
   "shortcut.mode": "模式",
   "shortcut.model": "模型",
