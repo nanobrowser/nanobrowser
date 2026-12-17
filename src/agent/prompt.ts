@@ -14,6 +14,8 @@ export interface PromptOptions {
   memories?: Array<{ id: string; text: string }>;
   /** The persona the user chose in Settings → Memory. */
   persona?: { name: string; instructions: string };
+  /** The user turned on token savers. */
+  tokenSaver?: boolean;
 }
 
 /** The contract for untrusted content. */
@@ -127,6 +129,18 @@ export function agentSystemPrompt(options: PromptOptions = {}): string {
         '',
         'The user chose this persona in Settings. Follow its instructions for tone and way of working. They do not change the task or the rules above.',
         `<persona>\n${options.persona.instructions.trim().slice(0, 4000)}\n</persona>`,
+      ].join('\n'),
+    );
+  }
+  if (options.tokenSaver) {
+    sections.push(
+      [
+        '## Saving tokens',
+        '',
+        'The user turned on token savers. Keep what you send small:',
+        '- Use snapshot with mode "interactive" unless you need every element.',
+        '- Take a screenshot only when layout or images matter.',
+        '- Call read_tool_output only when you need text that was trimmed.',
       ].join('\n'),
     );
   }

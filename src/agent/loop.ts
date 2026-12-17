@@ -18,6 +18,7 @@ import type { DebtEntry } from './completion';
 import { Guards } from './guards';
 import { contextThreshold, elisionChunk, hardLimit, planElision } from './elision';
 import { runCompaction, runShorten } from './compaction';
+import { compactToolResult, readToolOutput } from './tool-output';
 import { attachmentBytes, attachmentParts, readAttachment } from './attachments';
 import { learnFrom, turnEffort } from './run';
 import type { ResolvedModel } from './run';
@@ -68,6 +69,8 @@ export interface LoopOptions {
   signal: AbortSignal;
   emit: (event: AgentEvent) => void;
   turnCap: number;
+  /** Compact tool results and keep the rest for read_tool_output. */
+  tokenSaver?: boolean;
   /** The conversation's mode, for the page header; only the user changes it. */
   mode?: () => PermissionMode;
   now?: () => Date;
@@ -430,7 +433,9 @@ export class AgentLoop {
     if (!result.ok) return;
     this.#seen.set(active.tabId, active.url);
     // Kept within budget: a share of the window, at 4 characters a token.
-    const budget = Math.max(2_000, Math.min(30_000, this.options.model.profile.contextWindow * 4 * 0.2));
+    const budget = this.options.tokenSaver
+      ? Math.max(1_000, Math.min(15_000, this.options.model.profile.contextWindow * 4 * 0.1))
+      : Math.max(2_000, Math.min(30_000, this.options.model.profile.contextWindow * 4 * 0.2));
     const outline = cutText(result.text, budget, '… the outline was cut; take a snapshot to see more.');
     const user = [...(await activeBranch(this.options.conversationId))]
       .reverse()
@@ -552,7 +557,9 @@ export class AgentLoop {
       if (verdict.stop) this.#guardStop ??= { reason: verdict.stop, guard: verdict.guard ?? 'errors' };
     }
     const image = await this.#withThumb(this.#screenshotImage(outcome));
-    const text = cutText(outcome.text, RESULT_CAP, `… the result was cut at ${RESULT_CAP} characters.`);
+    const text = this.options.tokenSaver
+      ? compactToolResult(outcome.call.toolName, outcome.text)
+      : cutText(outcome.text, RESULT_CAP, `… the result was cut at ${RESULT_CAP} characters.`);
     // A nudge is the extension's own line on the result that caused it, outside any boundary.
     return { ...outcome, ...(image ? { image } : {}), text: [text, ...notes].join('\n') };
   }
@@ -1104,6 +1111,29 @@ export class AgentLoop {
         );
         outcome = { call, kind, text: result.text, isError: !result.ok, result };
       }
+    } else if (call.toolName === 'read_tool_output') {
+      const r = readToolOutput(
+        typeof args.id === 'string' ? args.id : '',
+        typeof args.offset === 'number' ? args.offset : 0,
+        typeof args.maxChars === 'number' ? args.maxChars : undefined,
+      );
+      const offset = Math.max(0, typeof args.offset === 'number' ? args.offset : 0);
+      const end = r ? offset + r.text.length : 0;
+      outcome = r
+        ? {
+            call,
+            kind,
+            text:
+              `read_tool_output · characters ${offset} to ${end} of ${r.total}${r.done ? ' (end)' : ''}\n` +
+              `${r.text}${r.done ? '' : `\n… read on with offset ${end}.`}`,
+            isError: false,
+          }
+        : {
+            call,
+            kind,
+            text: 'error NOT_FOUND (nothing read)\nThere is no saved output with that id. It may have been replaced by a newer one.',
+            isError: true,
+          };
     } else if (call.toolName === 'read_attachment') {
       const r = await readAttachment(args, {
         conversationId: this.options.conversationId,
