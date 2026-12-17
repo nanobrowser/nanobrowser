@@ -43,6 +43,10 @@ export interface Settings {
   syncSettings: boolean;
   /** Compact observations and tool output, and save the trimmed text for read_tool_output. */
   tokenSaver: boolean;
+  /** Jev fast mode: ask TypeSafe Jev before a turn whether the task is already finished. Needs a Jev key. */
+  jevEnabled: boolean;
+  /** How sure Jev must be before the run offers only `done`. */
+  jevThreshold: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -64,6 +68,8 @@ export const DEFAULT_SETTINGS: Settings = {
   pageBorder: true,
   syncSettings: true,
   tokenSaver: false,
+  jevEnabled: false,
+  jevThreshold: 0.85,
 };
 
 /** Stored settings over the defaults, so a field added later has its default. */
