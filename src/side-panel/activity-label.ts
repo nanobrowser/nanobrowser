@@ -52,6 +52,12 @@ const ALLOWED: Record<string, MessageKey> = {
   auto: 'act.allowedAuto',
 };
 
+/** A short duration for an activity row: "850 ms" under a second, "1.2 s" after. */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`;
+  return `${(ms / 1000).toFixed(1)} s`;
+}
+
 /** Typed values are masked in what the panel shows, as in the audit log. */
 export function maskArgs(args: unknown): unknown {
   if (!args || typeof args !== 'object') return args;
