@@ -113,6 +113,8 @@ export interface CallOutcome {
   image?: { data: string; mediaType: string; note: string; thumb?: string };
   /** The call met a step that is the user's, and the user was handed it. */
   handover?: boolean;
+  /** How long the call took, in ms. */
+  durationMs?: number;
 }
 
 const SKIP_CONTROL = 'skipped: `done` and `ask_user` end a reply; call them alone or last.';
@@ -972,6 +974,7 @@ export class AgentLoop {
       status,
       ...(outcome ? { text: outcome.text, result: outcome.result ? storedResult(outcome.result) : undefined } : {}),
       ...(outcome?.result?.receipt?.allowedBy ? { allowedBy: outcome.result.receipt.allowedBy } : {}),
+      ...(outcome?.durationMs !== undefined ? { durationMs: outcome.durationMs } : {}),
       ...(outcome?.image?.thumb ? { thumbnail: outcome.image.thumb } : {}),
     };
   }
@@ -984,6 +987,7 @@ export class AgentLoop {
       outcome.isError,
       outcome.result ? storedResult(outcome.result) : undefined,
       outcome.image,
+      outcome.durationMs,
     );
     const status: ToolRow['status'] = outcome.skipped ? 'skipped' : outcome.isError ? 'failed' : 'done';
     this.options.emit({
@@ -1075,11 +1079,12 @@ export class AgentLoop {
 
   async #execute(call: ToolCallRequest): Promise<CallOutcome> {
     const { emit, signal } = this.options;
+    const startedAt = Date.now();
     const args = (call.input ?? {}) as Record<string, unknown>;
     const kind = kindOf(call.toolName, args);
     emit({ type: 'tool_execution_start', messageId: this.#replyId, row: this.#row(call, 'running') });
     const refused = await this.beforeToolCall(call);
-    if (refused) return this.afterToolCall(refused);
+    if (refused) return this.afterToolCall({ ...refused, durationMs: Date.now() - startedAt });
     // The intent record is on disk before anything is dispatched.
     await this.writer.intent(call.toolCallId, call.toolName, args);
     let outcome: CallOutcome;
@@ -1116,6 +1121,7 @@ export class AgentLoop {
       const result = await this.options.layer.call(call.toolName, sent, signal);
       outcome = { call, kind, text: result.text, isError: !result.ok, result };
     }
+    outcome.durationMs = Date.now() - startedAt;
     return this.afterToolCall(outcome);
   }
 }

@@ -41,9 +41,13 @@ Nanobrowser is an open-source AI agent that works in your own browser. Tell it a
 - **Your choice of model**: cloud or local. Pick the model, and how hard it thinks, for each chat.
 - **Images and files**: attach images, text files or a screenshot of the current tab. The agent can also upload your files to a page.
 - **Save results**: the agent can save its work, like a CSV table or a Markdown report, to your Downloads folder. Chrome asks you the first time.
-- **Shortcuts**: save a prompt you use often and start it by typing `/`. You can give it a start page and a model.
-- **Voice input**: speak instead of typing, with OpenAI's or Gemini's voice model.
-- **Memory**: tell the agent what to keep in mind in every chat, like who you are or how you like your answers.
+- **Shortcuts and skills**: save a prompt you use often and start it by typing `/`. You can give it a start page and a model. Tick "Let the agent use this skill" and the agent can load it when a task matches its description.
+- **Voice input**: speak instead of typing, with OpenAI's, Gemini's, or an OpenAI-compatible server's voice model.
+- **Version history**: when settings, personas, saved notes, routines or shortcuts change, a snapshot is kept; restore any of the last 20 in Settings → Data.
+- **Personas**: save named instruction sets in Settings → Memory and pick one to use in every chat.
+- **Task list**: for a task with several steps, the agent keeps a live checklist at the top of the panel and marks steps done as it goes.
+- **Routines**: save a task with a schedule and Nanobrowser runs it in a new tab every few minutes or at a set time each day. Routines use Ask mode, so anything that needs your approval waits for you.
+- **Memory**: tell the agent what to keep in mind in every chat, like who you are or how you like your answers. You can also let the agent save notes itself; they are sent with every chat and you can delete them in Settings → Memory.
 - **Long tasks**: when a chat gets long, older steps are summed up automatically so the task can go on. Your own messages are always kept in full.
 - **Chat history**: go back to any chat, edit a message and run it again from there, or export the chat as Markdown.
 - **Your language and theme**: English, Simplified Chinese or Traditional Chinese, in light or dark.
@@ -81,7 +85,7 @@ You can also set a site to **Allow** (go ahead in both modes), **Ask** (ask in b
 - **Choose the model and the reasoning effort** in the panel, per conversation. Settings holds the defaults.
 - **Vision models** can also take screenshots of the page and read the images you attach.
 - **Local models** work best for simple, clear tasks. We currently recommend **Qwen3.8 27B**. Give them a context window of 16k tokens or more. Ollama needs `OLLAMA_ORIGINS` to allow the extension, and LM Studio needs CORS on; the provider card shows how when a request is refused.
-- **Voice input** uses OpenAI's or Gemini's voice model with your key from that provider.
+- **Voice input** uses OpenAI's or Gemini's voice model with your key from that provider, or the transcription model an OpenAI-compatible server lists in `/models`. An OpenAI-compatible server needs a base URL; its API key is optional.
 
 ## 💡 Try these
 

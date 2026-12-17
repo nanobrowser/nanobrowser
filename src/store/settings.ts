@@ -1,5 +1,5 @@
 // Settings, provider configurations and API keys in chrome.storage.local. Keys sit under a key of their own: they
-// are never exported and never logged.
+// are never exported and never logged. The worker mirrors them to chrome.storage.sync while settings sync is on.
 import type { ProviderKind } from '../llm/providers';
 import { resolveProfile } from '../llm/profiles';
 import type { LearntFacts } from '../llm/profiles';
@@ -23,7 +23,7 @@ export interface Settings {
   uiLanguage: UiLanguage;
   /** 'auto': answer in the language of the user's message. */
   responseLanguage: string;
-  /** The voice model for voice input, from an OpenAI or Gemini provider; null until one is chosen. */
+  /** The voice model for voice input, from an OpenAI, Gemini, or OpenAI-compatible provider; null until one is chosen. */
   voiceModel: ModelRef | null;
   /** The language spoken for voice input, as a BCP 47 tag; 'auto' lets the voice model detect it. */
   dictationLanguage: string;
@@ -38,6 +38,8 @@ export interface Settings {
   analyticsStats: boolean;
   /** A glowing border on the pages a working run acts on. */
   pageBorder: boolean;
+  /** Copy settings, providers, API keys and site rules through Chrome Sync. */
+  syncSettings: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -57,6 +59,7 @@ export const DEFAULT_SETTINGS: Settings = {
   analyticsPing: true,
   analyticsStats: true,
   pageBorder: true,
+  syncSettings: true,
 };
 
 /** Stored settings over the defaults, so a field added later has its default. */
@@ -68,6 +71,19 @@ export const settingsStorage = createStorage<Settings>('nb.settings', DEFAULT_SE
   liveUpdate: true,
   merge: mergeSettings,
 });
+
+export const SYNC_STATUS_KEY = 'nb.syncStatus';
+
+export type SyncState = 'pending' | 'synced' | 'off' | 'too-large' | 'rate-limited' | 'error';
+
+/** What the worker last did with the Chrome Sync copy, for Settings to show. */
+export interface SyncStatus {
+  state: SyncState;
+  /** When the last successful sync wrote its copy. */
+  at?: number;
+}
+
+export const syncStatusStorage = createStorage<SyncStatus>(SYNC_STATUS_KEY, { state: 'pending' }, { liveUpdate: true });
 
 export type { ProviderKind };
 
