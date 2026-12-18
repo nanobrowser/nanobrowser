@@ -56,6 +56,7 @@ import { checkSave } from '@src/agent/save-file';
 import { conversationMarkdown, exportName } from '@src/agent/export';
 import { isBlockedSite, quote } from '@src/browser-control';
 import { clearShortcuts, isStartUrl } from '@src/store/shortcuts';
+import { activePersona, personasStorage } from '@src/store/personas';
 import { OLD_KEYS, UPGRADE_KEY, deleteOldChats } from '@src/store/legacy';
 import { upgradeFromOldVersion } from './upgrade';
 import { WHATS_NEW_KEY } from '@src/store/whats-new';
@@ -733,6 +734,7 @@ export class RunManager {
       for (const c of await listConversations()) await this.#delete(c.id, false);
       await deleteEverything();
       await clearShortcuts();
+      await personasStorage.set({ activeId: null, items: [] });
       // The old conversations go first: with them still there and the upgrade record gone, a worker start in between
       // would run the move again.
       await deleteOldChats();
@@ -1299,6 +1301,7 @@ export class RunManager {
         this.#modes.set(conversationId, conversation.mode);
         const session = await this.#openSession(conversationId);
         record.tabs = session.tabIds();
+        const persona = activePersona(await personasStorage.get());
         const tools = toolsForRun({ vision: model.profile.vision });
         const loop = new AgentLoop({
           conversationId,
@@ -1309,6 +1312,7 @@ export class RunManager {
             responseLanguage: settings.responseLanguage,
             tools: tools.map(t => t.name),
             customInstructions: settings.customInstructions,
+            persona: persona ? { name: persona.name, instructions: persona.instructions } : undefined,
           }),
           tools,
           mode: () => this.#modes.get(conversationId) ?? conversation.mode,
