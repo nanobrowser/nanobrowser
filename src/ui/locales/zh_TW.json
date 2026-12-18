@@ -469,5 +469,7 @@
   "models.noReasoning": "不推理",
   "notice.reasoningDropped": "此模型不接受推理設定；將不使用該設定繼續。",
   "notice.imagesDropped": "此模型不接受圖片；將不使用圖片繼續。",
-  "notice.stopped": "已停止 · 接下來要 Nanobrowser 做什麼？"
+  "notice.stopped": "已停止 · 接下來要 Nanobrowser 做什麼？",
+  "general.dryRunHint": "代理程式只規劃頁面操作並告訴您它會做什麼，不會變更任何內容。",
+  "general.dryRun": "試運行（預覽操作）"
 }

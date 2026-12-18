@@ -8,6 +8,8 @@ export interface PromptOptions {
   tools?: string[];
   /** The user's custom instructions; at most CUSTOM_INSTRUCTIONS_MAX characters are sent. */
   customInstructions?: string;
+  /** Dry run: the agent previews its actions and changes nothing. */
+  dryRun?: boolean;
 }
 
 /** The contract for untrusted content. */
@@ -90,6 +92,17 @@ function toolGuide(tools: string[]): string {
 /** The agent's prompt. */
 export function agentSystemPrompt(options: PromptOptions = {}): string {
   const sections = [ROLE, CONTRACT, PERMISSIONS, toolGuide(options.tools ?? [])];
+  if (options.dryRun) {
+    sections.push(
+      [
+        '## Dry run',
+        '',
+        'The user turned on Dry run: you cannot change anything.',
+        'You can observe pages as usual. When you would act, call the tool you would use: it is not run, and its result starts with "dry run" and names the planned step.',
+        'Then explain the plan in a few short steps and call done with outcome "partial". Do not claim anything was changed.',
+      ].join('\n'),
+    );
+  }
   const custom = options.customInstructions?.trim().slice(0, CUSTOM_INSTRUCTIONS_MAX).trim();
   if (custom) {
     // The user's own words, from Settings → Memory; no tool writes them.
