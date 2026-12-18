@@ -469,5 +469,9 @@
   "models.noReasoning": "不推理",
   "notice.reasoningDropped": "此模型不接受推理设置；将不使用该设置继续。",
   "notice.imagesDropped": "此模型不接受图片；将不使用图片继续。",
-  "notice.stopped": "已停止 · 接下来要 Nanobrowser 做什么？"
+  "notice.stopped": "已停止 · 接下来要 Nanobrowser 做什么？",
+  "memory.delete": "删除笔记",
+  "memory.saved": "已保存的笔记",
+  "memory.empty": "还没有保存的笔记。",
+  "memory.savedHint": "智能体通过 remember 工具保存的笔记。每次对话都会把它们发送给模型。不需要的可以删除。"
 }
