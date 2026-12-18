@@ -43,6 +43,7 @@ const LABELS: Record<string, MessageKey> = {
   done: 'act.done',
   upload: 'act.upload',
   read_attachment: 'act.readAttachment',
+  read_tool_output: 'act.readAttachment',
   save_file: 'act.saveFile',
 };
 

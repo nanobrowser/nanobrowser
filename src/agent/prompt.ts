@@ -8,6 +8,8 @@ export interface PromptOptions {
   tools?: string[];
   /** The user's custom instructions; at most CUSTOM_INSTRUCTIONS_MAX characters are sent. */
   customInstructions?: string;
+  /** The user turned on token savers. */
+  tokenSaver?: boolean;
 }
 
 /** The contract for untrusted content. */
@@ -90,6 +92,18 @@ function toolGuide(tools: string[]): string {
 /** The agent's prompt. */
 export function agentSystemPrompt(options: PromptOptions = {}): string {
   const sections = [ROLE, CONTRACT, PERMISSIONS, toolGuide(options.tools ?? [])];
+  if (options.tokenSaver) {
+    sections.push(
+      [
+        '## Saving tokens',
+        '',
+        'The user turned on token savers. Keep what you send small:',
+        '- Use snapshot with mode "interactive" unless you need every element.',
+        '- Take a screenshot only when layout or images matter.',
+        '- Call read_tool_output only when you need text that was trimmed.',
+      ].join('\n'),
+    );
+  }
   const custom = options.customInstructions?.trim().slice(0, CUSTOM_INSTRUCTIONS_MAX).trim();
   if (custom) {
     // The user's own words, from Settings → Memory; no tool writes them.

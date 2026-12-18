@@ -38,6 +38,8 @@ export interface Settings {
   analyticsStats: boolean;
   /** A glowing border on the pages a working run acts on. */
   pageBorder: boolean;
+  /** Compact observations and tool output, and save the trimmed text for read_tool_output. */
+  tokenSaver: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -57,6 +59,7 @@ export const DEFAULT_SETTINGS: Settings = {
   analyticsPing: true,
   analyticsStats: true,
   pageBorder: true,
+  tokenSaver: false,
 };
 
 /** Stored settings over the defaults, so a field added later has its default. */
