@@ -44,6 +44,7 @@ import type {
 import { EMPTY_GUARDS, UNFINISHED, ZERO_USAGE, addUsage } from '@src/store/types';
 import type { AttachmentRef, PanelCommand, PanelEventBody } from '@src/ui/protocol';
 import { createAgentSession, layerPort } from './agent-session';
+import { showGuide } from './guide';
 import { TabScope } from './bindings';
 import { PageBorder, injectBorder, listenForBorder } from './border';
 import { addPromptRoute, controllerReady } from './layer';
@@ -1309,6 +1310,7 @@ export class RunManager {
             responseLanguage: settings.responseLanguage,
             tools: tools.map(t => t.name),
             customInstructions: settings.customInstructions,
+            guideMode: settings.guideMode,
           }),
           tools,
           mode: () => this.#modes.get(conversationId) ?? conversation.mode,
@@ -1317,6 +1319,7 @@ export class RunManager {
           signal: controller.signal,
           emit: event => this.emit(conversationId, event),
           turnCap: settings.turnCap,
+          ...(settings.guideMode ? { guide: (call: ToolCallRequest) => showGuide(session, call) } : {}),
           thumbnail,
           agentTool: (call, signal) => this.#agentTool(conversationId, call, signal),
           restore: restore ? { debt: restore.debt as DebtEntry[], guards: restore.guards } : undefined,

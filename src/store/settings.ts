@@ -38,6 +38,8 @@ export interface Settings {
   analyticsStats: boolean;
   /** A glowing border on the pages a working run acts on. */
   pageBorder: boolean;
+  /** Guide-only mode: the agent shows and highlights steps for the user and does not act on pages. */
+  guideMode: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -57,6 +59,7 @@ export const DEFAULT_SETTINGS: Settings = {
   analyticsPing: true,
   analyticsStats: true,
   pageBorder: true,
+  guideMode: false,
 };
 
 /** Stored settings over the defaults, so a field added later has its default. */
