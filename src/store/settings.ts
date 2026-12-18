@@ -7,6 +7,7 @@ import { MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW } from '../llm/catalogue';
 import type { ReasoningEffort, ReasoningSupport } from '../llm/catalogue';
 import { createStorage } from './storage';
 import type { LivePair, ModelRef, PermissionMode } from './types';
+import type { ProxyEnv } from '../llm/proxy';
 
 export type UiLanguage = 'auto' | 'en' | 'zh_CN' | 'zh_TW';
 export type Theme = 'system' | 'light' | 'dark';
@@ -114,6 +115,8 @@ export interface ProviderConfig {
   name: string;
   baseUrl?: string;
   models: ModelEntry[];
+  /** Proxy variables for this provider's calls: HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and NO_PROXY. */
+  proxy?: ProxyEnv;
 }
 
 export const providersStorage = createStorage<ProviderConfig[]>('nb.providers', [], { liveUpdate: true });
@@ -132,6 +135,7 @@ export function withBaseUrl(provider: ProviderConfig, baseUrl: string): Provider
   return {
     ...provider,
     baseUrl,
+    ...(provider.proxy ? { proxy: provider.proxy } : {}),
     models: provider.models.map(({ name, overrides }) => ({ name, ...(overrides ? { overrides } : {}) })),
   };
 }
