@@ -469,5 +469,9 @@
   "models.noReasoning": "does not reason",
   "notice.reasoningDropped": "This model did not take the reasoning setting; continuing without it.",
   "notice.imagesDropped": "This model did not take images; continuing without them.",
-  "notice.stopped": "Stopped · What should Nanobrowser do instead?"
+  "notice.stopped": "Stopped · What should Nanobrowser do instead?",
+  "memory.delete": "Delete note",
+  "memory.saved": "Saved notes",
+  "memory.empty": "No saved notes yet.",
+  "memory.savedHint": "Notes the agent saved with its remember tool. They are sent to the model in every conversation. Delete any you no longer want."
 }
