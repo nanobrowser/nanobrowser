@@ -8,6 +8,8 @@ export interface PromptOptions {
   tools?: string[];
   /** The user's custom instructions; at most CUSTOM_INSTRUCTIONS_MAX characters are sent. */
   customInstructions?: string;
+  /** Single-tab mode: the agent never opens, closes or switches tabs. */
+  singleTab?: boolean;
 }
 
 /** The contract for untrusted content. */
@@ -90,6 +92,16 @@ function toolGuide(tools: string[]): string {
 /** The agent's prompt. */
 export function agentSystemPrompt(options: PromptOptions = {}): string {
   const sections = [ROLE, CONTRACT, PERMISSIONS, toolGuide(options.tools ?? [])];
+  if (options.singleTab) {
+    sections.push(
+      [
+        '## Single-tab mode',
+        '',
+        'The user turned on Single-tab mode: work only in the current tab of this conversation.',
+        'Do not open, close or switch tabs. If a step needs another tab, finish and tell the user what to do.',
+      ].join('\n'),
+    );
+  }
   const custom = options.customInstructions?.trim().slice(0, CUSTOM_INSTRUCTIONS_MAX).trim();
   if (custom) {
     // The user's own words, from Settings → Memory; no tool writes them.
