@@ -6,6 +6,7 @@ import { RunManager } from './run-manager';
 import { listenForSelections } from './selection';
 import { upgradeFromOldVersion } from './upgrade';
 import { analyticsReady, listenForSwitches, recordInstall } from './analytics';
+import { startRoutines } from './routines';
 import { setUninstallPage } from './uninstall';
 import { openWhatsNew } from '@src/store/whats-new';
 import { WHATS_NEW, releaseOf } from '@src/ui/whats-new';
@@ -44,7 +45,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   );
   return true;
 });
-chrome.alarms?.onAlarm.addListener(() => undefined);
+startRoutines(runManager);
 void runManager.restore().catch(error => console.error('[runs] restore failed', error));
 // An update from the old Nanobrowser: its data is moved on the first start that finds it, whenever that comes.
 void upgradeFromOldVersion().catch(error => console.error('[upgrade] move failed', error));
