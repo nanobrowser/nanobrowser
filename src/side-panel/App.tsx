@@ -18,6 +18,8 @@ import { transcribeAudio } from '@src/llm/transcribe';
 import { newId, putBlob } from '@src/store/conversations';
 import { INITIAL, isActive, reduce } from './state';
 import { Transcript } from './Transcript';
+import { TaskList } from './TaskList';
+import { latestTasks } from './task-list';
 import { HistoryDrawer } from './History';
 import { Cards, containsCardNumber } from './Cards';
 import { NoticeCard } from './NoticeCard';
@@ -356,6 +358,7 @@ export function App() {
     ? pinned.map(s => ({ key: s.id, label: s.description || `/${s.name}`, title: s.text, run: () => runShortcut(s) }))
     : STARTERS.map(s => ({ key: s.label, label: t(s.label), title: t(s.text), run: () => sendMessage(t(s.text)) }));
   const empty = !state.entries.length && !state.streaming;
+  const tasks = latestTasks(state.entries);
 
   return (
     <div className={`flex h-full flex-col${empty && state.loaded ? ' nb-start' : ''}`}>
@@ -401,6 +404,7 @@ export function App() {
           </button>
         </div>
       ) : null}
+      {tasks.length ? <TaskList items={tasks} /> : null}
       {!empty ? (
         <Transcript
           entries={state.entries}
