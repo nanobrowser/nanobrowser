@@ -1,8 +1,9 @@
 // Settings → General: the default mode and the turn cap, the interface and answer languages, the theme and the page
 // border, and the keyboard shortcut that opens the panel.
 import { useEffect, useState } from 'react';
-import { DEFAULT_SETTINGS, settingsStorage } from '@src/store/settings';
-import type { Theme, UiLanguage } from '@src/store/settings';
+import { DEFAULT_SETTINGS, providersStorage, settingsStorage } from '@src/store/settings';
+import type { ProviderConfig, Theme, UiLanguage } from '@src/store/settings';
+import type { ModelRef } from '@src/store/types';
 import { AutoNotice } from '@src/ui/auto-notice';
 import { Button, Input, Select, Switch } from '@src/ui/components';
 import { useStorage } from '@src/ui/hooks';
@@ -55,6 +56,42 @@ function KeyboardShortcut() {
   );
 }
 
+const NO_PROVIDERS: ProviderConfig[] = [];
+
+/** The model for the fast finish check: a configured chat model, or None. */
+function DecisionModelRow() {
+  const settings = useStorage(settingsStorage, DEFAULT_SETTINGS);
+  const providers = useStorage(providersStorage, NO_PROVIDERS);
+  const options = providers.flatMap(p =>
+    p.models
+      .filter(m => !m.noToolCalling)
+      .map(m => ({
+        key: `${p.id}::${m.name}`,
+        ref: { providerId: p.id, model: m.name } as ModelRef,
+        label: `${m.name} · ${p.name}`,
+      })),
+  );
+  const value = settings.decisionModel ? `${settings.decisionModel.providerId}::${settings.decisionModel.model}` : '';
+  return (
+    <SettingsRow label={t('general.decisionModel')} description={t('general.decisionModelHint')}>
+      <Select
+        aria-label={t('general.decisionModel')}
+        value={options.some(o => o.key === value) ? value : ''}
+        onChange={e => {
+          const found = options.find(o => o.key === e.target.value);
+          void settingsStorage.set(s => ({ ...s, decisionModel: found ? found.ref : null }));
+        }}>
+        <option value="">{t('general.decisionModelNone')}</option>
+        {options.map(o => (
+          <option key={o.key} value={o.key}>
+            {o.label}
+          </option>
+        ))}
+      </Select>
+    </SettingsRow>
+  );
+}
+
 /** The mode new conversations start in; the composer changes it per conversation. */
 function ModeSelect() {
   const settings = useStorage(settingsStorage, DEFAULT_SETTINGS);
@@ -100,6 +137,7 @@ export function GeneralSection() {
       <h2 className="sr-only">{t('settings.nav.general')}</h2>
       <SettingsCard title={t('general.agent')} className="flex flex-col gap-6">
         <ModeSelect />
+        <DecisionModelRow />
         <SettingsRow label={t('agent.turnCap')} description={t('agent.turnCapHint')}>
           <Input
             aria-label={t('agent.turnCap')}

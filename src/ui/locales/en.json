@@ -469,5 +469,8 @@
   "models.noReasoning": "does not reason",
   "notice.reasoningDropped": "This model did not take the reasoning setting; continuing without it.",
   "notice.imagesDropped": "This model did not take images; continuing without them.",
-  "notice.stopped": "Stopped · What should Nanobrowser do instead?"
+  "notice.stopped": "Stopped · What should Nanobrowser do instead?",
+  "general.decisionModel": "Fast decision model",
+  "general.decisionModelHint": "A cheap model that checks after each step whether the task is done. When it says yes, the agent answers instead of taking more actions. Jev fast mode takes its place when it is on.",
+  "general.decisionModelNone": "None"
 }
