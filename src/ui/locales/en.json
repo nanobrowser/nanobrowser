@@ -469,5 +469,11 @@
   "models.noReasoning": "does not reason",
   "notice.reasoningDropped": "This model did not take the reasoning setting; continuing without it.",
   "notice.imagesDropped": "This model did not take images; continuing without them.",
-  "notice.stopped": "Stopped · What should Nanobrowser do instead?"
+  "notice.stopped": "Stopped · What should Nanobrowser do instead?",
+  "data.jevHint": "Ask TypeSafe Jev before a model turn whether the task is already finished. Off by default.",
+  "data.jevToggle": "Use Jev fast mode",
+  "data.jevThreshold": "Confidence needed",
+  "data.jevNote": "After a tool result with nothing left to verify, Nanobrowser sends the user task and the newest result to api.typesafe.ai. If Jev is at least this sure the task is done, the next turn can only call done. On any error or low confidence it continues as usual.",
+  "data.jevKey": "TypeSafe API key",
+  "data.jev": "Jev fast mode"
 }
