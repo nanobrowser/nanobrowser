@@ -11,7 +11,7 @@ Nanobrowser is licensed under the Apache License 2.0. All source code is public 
 ## What stays in your browser
 
 - Nanobrowser runs entirely in your browser. There is no Nanobrowser server, and no account.
-- Your conversations, attachments, saved shortcuts, custom instructions, site settings and other settings are stored locally in your browser.
+- Your conversations, attachments, saved shortcuts, saved routines, custom instructions, site settings and other settings are stored locally in your browser.
 - Your logins and cookies never leave your browser through Nanobrowser.
 - The values of password, payment-card and one-time-code fields are hidden from the AI model.
 

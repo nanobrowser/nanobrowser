@@ -56,6 +56,7 @@ import { checkSave } from '@src/agent/save-file';
 import { conversationMarkdown, exportName } from '@src/agent/export';
 import { isBlockedSite, quote } from '@src/browser-control';
 import { clearShortcuts, isStartUrl } from '@src/store/shortcuts';
+import { routinesStorage } from '@src/store/routines';
 import { OLD_KEYS, UPGRADE_KEY, deleteOldChats } from '@src/store/legacy';
 import { upgradeFromOldVersion } from './upgrade';
 import { WHATS_NEW_KEY } from '@src/store/whats-new';
@@ -479,6 +480,38 @@ export class RunManager {
     }
   }
 
+  /**
+   * Starts a routine from Settings → Routines: a new background tab, a new conversation in Ask mode, and its prompt.
+   * With no panel in view, a notification says when the run needs the user or finishes.
+   */
+  async startRoutine(routine: { prompt: string; startUrl?: string }): Promise<boolean> {
+    const startUrl = routine.startUrl?.trim() || undefined;
+    if (startUrl) {
+      await this.permissions.ready();
+      if (!isStartUrl(startUrl) || isBlockedSite(startUrl, this.permissions.blockedSites())) return false;
+    }
+    const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
+    if (tab.id === undefined) return false;
+    const connection: PanelConnection = { tabId: tab.id, conversationId: null, sink: () => undefined };
+    try {
+      await this.handle(connection, {
+        type: 'send',
+        tabId: tab.id,
+        conversationId: null,
+        text: routine.prompt,
+        attachments: [],
+        context: [],
+        mode: 'ask',
+        model: null,
+        reasoning: 'none',
+      });
+    } finally {
+      connection.unsubscribe?.();
+      connection.unsubscribe = undefined;
+    }
+    return true;
+  }
+
   async handle(connection: PanelConnection, command: PanelCommand): Promise<void> {
     switch (command.type) {
       case 'subscribe':
@@ -733,6 +766,7 @@ export class RunManager {
       for (const c of await listConversations()) await this.#delete(c.id, false);
       await deleteEverything();
       await clearShortcuts();
+      await routinesStorage.set([]);
       // The old conversations go first: with them still there and the upgrade record gone, a worker start in between
       // would run the move again.
       await deleteOldChats();
