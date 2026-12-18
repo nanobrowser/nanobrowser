@@ -6,6 +6,7 @@ import type { HostPort } from '@src/agent/ports';
 import type { Session, UserStepDetails } from '@src/browser-control';
 import { agentSystemPrompt } from '@src/agent/prompt';
 import { toolsForRun } from '@src/agent/tools';
+import { decisionShouldFinish } from '@src/llm/decision';
 import { toDisplay } from '@src/agent/display';
 import {
   activeBranch,
@@ -1299,6 +1300,12 @@ export class RunManager {
         this.#modes.set(conversationId, conversation.mode);
         const session = await this.#openSession(conversationId);
         record.tabs = session.tabIds();
+        const decision = settings.decisionModel
+          ? await resolveModel({ model: settings.decisionModel, reasoning: 'none' }).catch(() => undefined)
+          : undefined;
+        const shouldFinish = decision
+          ? (state: string) => decisionShouldFinish(decision.chat, state, controller.signal)
+          : undefined;
         const tools = toolsForRun({ vision: model.profile.vision });
         const loop = new AgentLoop({
           conversationId,
@@ -1317,6 +1324,7 @@ export class RunManager {
           signal: controller.signal,
           emit: event => this.emit(conversationId, event),
           turnCap: settings.turnCap,
+          ...(shouldFinish ? { finishCheck: { shouldFinish } } : {}),
           thumbnail,
           agentTool: (call, signal) => this.#agentTool(conversationId, call, signal),
           restore: restore ? { debt: restore.debt as DebtEntry[], guards: restore.guards } : undefined,
