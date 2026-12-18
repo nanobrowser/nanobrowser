@@ -100,6 +100,13 @@ export function GeneralSection() {
       <h2 className="sr-only">{t('settings.nav.general')}</h2>
       <SettingsCard title={t('general.agent')} className="flex flex-col gap-6">
         <ModeSelect />
+        <SettingsRow label={t('general.singleTab')} description={t('general.singleTabHint')}>
+          <Switch
+            aria-label={t('general.singleTab')}
+            checked={settings.singleTab}
+            onChange={on => void settingsStorage.set(s => ({ ...s, singleTab: on }))}
+          />
+        </SettingsRow>
         <SettingsRow label={t('agent.turnCap')} description={t('agent.turnCapHint')}>
           <Input
             aria-label={t('agent.turnCap')}
