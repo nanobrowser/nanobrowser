@@ -469,5 +469,13 @@
   "models.noReasoning": "does not reason",
   "notice.reasoningDropped": "This model did not take the reasoning setting; continuing without it.",
   "notice.imagesDropped": "This model did not take images; continuing without them.",
-  "notice.stopped": "Stopped · What should Nanobrowser do instead?"
+  "notice.stopped": "Stopped · What should Nanobrowser do instead?",
+  "launcher.cmd.scroll-top": "Scroll to the top",
+  "launcher.cmd.scroll-bottom": "Scroll to the bottom",
+  "launcher.cmd.tabs": "List this conversation's tabs",
+  "launcher.cmd.back": "Go back to the previous page",
+  "launcher.cmd.reload": "Reload this page",
+  "launcher.cmd.scroll-down": "Scroll down one page",
+  "launcher.cmd.scroll-up": "Scroll up one page",
+  "launcher.cmd.forward": "Go forward to the next page"
 }
