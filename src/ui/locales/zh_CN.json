@@ -45,6 +45,7 @@
   "models.addModel": "添加模型",
   "models.addHint": "点击“添加”保存这个模型。",
   "models.modelNamePlaceholder": "模型名称",
+  "models.pickListed": "选择列出的模型",
   "models.fetchModels": "列出模型",
   "models.listed": "已列出 {count} 个模型",
   "models.listedOf": "已列出 {count} / {total} 个模型",
