@@ -57,6 +57,8 @@ export type PanelCommand =
   | { type: 'stop' | 'resume' | 'continue'; conversationId: string }
   | { type: 'answer'; promptId: string; answer: unknown }
   | { type: 'edit' | 'restart'; conversationId: string; entryId: string; text?: string }
+  /** Copies the chat up to `entryId` into a new conversation and shows it in this panel. */
+  | { type: 'fork'; conversationId: string; entryId: string }
   | { type: 'retry'; conversationId: string }
   | { type: 'set-mode'; conversationId: string; mode: PermissionMode }
   /** Writes the conversation's live pair, and the settings: the latest choice is the default. */
