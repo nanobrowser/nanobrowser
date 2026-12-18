@@ -327,7 +327,7 @@
   "voice.description": "按下麥克風說話，你的話會變成文字。音訊只傳送給語音模型的供應商。",
   "voice.model": "語音模型",
   "voice.modelHint": "把你的錄音轉成文字。",
-  "voice.modelNeedsKey": "先在下方新增 OpenAI 或 Google Gemini 供應商並填入 API 金鑰，再在這裡選擇它的語音模型。",
+  "voice.modelNeedsKey": "先在下方新增 OpenAI、Google Gemini 或帶 Base URL 的 OpenAI 相容供應商，再在這裡選擇它的語音模型。OpenAI 相容伺服器可以不填 API 金鑰。",
   "voice.languageHint": "你說的語言。選擇它可以讓文字更準確。",
   "voice.detect": "自動偵測",
   "voice.mic.granted": "已允許使用麥克風",

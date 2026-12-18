@@ -1,7 +1,9 @@
-// Settings → Providers → Voice input: the voice model that turns a recording into text, offered for each OpenAI or
-// Gemini provider with a key, and the language spoken. The microphone's status is in Settings → Permissions. Voice
-// input uses a provider's model, so its card sits with them.
-import { voiceModelsFor } from '@src/llm';
+// Settings → Providers → Voice input: the voice model that turns a recording into text, offered for each OpenAI,
+// Gemini, or OpenAI-compatible provider, and the language spoken. The microphone's status is in Settings → Permissions.
+// Voice input uses a provider's model, so its card sits with them.
+import { useEffect, useState } from 'react';
+import { listProviderVoiceModels, openAICompatibleBaseUrl, voiceModelsFor } from '@src/llm';
+import type { VoiceModel } from '@src/llm';
 import { DEFAULT_SETTINGS, keysStorage, providersStorage, settingsStorage } from '@src/store/settings';
 import type { ProviderConfig } from '@src/store/settings';
 import { Select } from '@src/ui/components';
@@ -18,12 +20,36 @@ export function VoiceCard() {
   const settings = useStorage(settingsStorage, DEFAULT_SETTINGS);
   const providers = useStorage(providersStorage, EMPTY_PROVIDERS);
   const keys = useStorage(keysStorage, EMPTY_KEYS);
+  const [remoteModels, setRemoteModels] = useState<Record<string, VoiceModel[]>>({});
 
-  const choices = providers
-    .filter(p => keys[p.id]?.trim())
-    .flatMap(p =>
-      voiceModelsFor(p.kind).map(m => ({ value: `${p.id}\u0000${m.id}`, label: `${p.name} · ${m.label}` })),
-    );
+  useEffect(() => {
+    let cancelled = false;
+    const targets = providers.filter(p => p.kind === 'openai-compatible' && openAICompatibleBaseUrl(p.kind, p.baseUrl));
+    void Promise.all(
+      targets.map(async p => {
+        try {
+          const models = await listProviderVoiceModels({ kind: p.kind, apiKey: keys[p.id], baseUrl: p.baseUrl });
+          return [p.id, models] as const;
+        } catch {
+          return [p.id, []] as const;
+        }
+      }),
+    ).then(entries => {
+      if (!cancelled) setRemoteModels(Object.fromEntries(entries));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [providers, keys]);
+
+  const usable = (p: ProviderConfig) =>
+    p.kind === 'openai-compatible'
+      ? !!openAICompatibleBaseUrl(p.kind, p.baseUrl)
+      : !!keys[p.id]?.trim() && voiceModelsFor(p.kind).length > 0;
+  const choices = providers.filter(usable).flatMap(p => {
+    const models = p.kind === 'openai-compatible' ? (remoteModels[p.id] ?? []) : voiceModelsFor(p.kind);
+    return models.map(m => ({ value: `${p.id}\u0000${m.id}`, label: `${p.name} · ${m.label}` }));
+  });
   const chosen = settings.voiceModel ? `${settings.voiceModel.providerId}\u0000${settings.voiceModel.model}` : '';
   const current = choices.some(c => c.value === chosen) ? chosen : '';
 
