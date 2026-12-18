@@ -26,6 +26,7 @@ export interface TranscriptionSpec {
   modelName: string;
   apiKey: string;
   baseUrl?: string;
+  headers?: Record<string, string>;
 }
 
 export interface TranscribeOptions {
@@ -90,7 +91,13 @@ export async function transcribeAudio(
   const { kind, modelName, apiKey } = spec;
   const baseURL = spec.baseUrl?.trim() ? { baseURL: spec.baseUrl.trim() } : {};
   let model;
-  if (kind === 'openai') model = createOpenAI({ apiKey, ...baseURL, fetch: options.fetch }).transcription(modelName);
+  if (kind === 'openai')
+    model = createOpenAI({
+      apiKey,
+      ...(spec.headers && Object.keys(spec.headers).length ? { headers: spec.headers } : {}),
+      ...baseURL,
+      fetch: options.fetch,
+    }).transcription(modelName);
   else if (kind === 'gemini')
     model = createGoogle({ apiKey, ...baseURL, fetch: options.fetch }).transcription(modelName);
   else throw new Error(`${kind} has no voice models`);
