@@ -345,6 +345,8 @@
   "shortcut.description": "說明",
   "shortcut.text": "提示",
   "shortcut.textHint": "啟動捷徑時作為你的訊息傳送。",
+  "shortcut.expose": "允許智慧代理使用此技能",
+  "shortcut.exposeHint": "當任務與說明相符時，智慧代理可以把此捷徑作為技能載入。",
   "shortcut.startUrl": "起始頁面（選填）",
   "shortcut.mode": "模式",
   "shortcut.model": "模型",
