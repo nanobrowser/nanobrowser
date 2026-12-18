@@ -19,6 +19,8 @@ export interface ModelSpec {
   maxOutputTokens?: number;
   /** For a local server: at most this many requests at once to it. */
   maxConcurrent?: number;
+  /** Extra HTTP headers sent with every request to this provider. */
+  headers?: Record<string, string>;
 }
 
 export type ProviderOptions = Record<string, Record<string, unknown>>;
@@ -215,12 +217,14 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
     default: {
       // Ollama, LM Studio, OpenRouter and any other OpenAI-compatible server: chat completions at the base URL.
       const accounting = kind === 'openrouter' ? usageAccounting(fetch ?? globalThis.fetch) : null;
+      const headers = {
+        ...(kind === 'openrouter' ? { 'HTTP-Referer': 'https://nanobrowser.ai', 'X-Title': 'Nanobrowser' } : {}),
+        ...(spec.headers ?? {}),
+      };
       const openai = createOpenAI({
         apiKey: apiKey || kind,
         baseURL: openAICompatibleBaseUrl(kind, spec.baseUrl),
-        ...(kind === 'openrouter'
-          ? { headers: { 'HTTP-Referer': 'https://nanobrowser.ai', 'X-Title': 'Nanobrowser' } }
-          : {}),
+        ...(Object.keys(headers).length ? { headers } : {}),
         // OpenRouter reports a request's cost in its usage when asked.
         fetch: accounting?.fetch ?? fetch,
       });

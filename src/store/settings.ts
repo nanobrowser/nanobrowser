@@ -114,6 +114,8 @@ export interface ProviderConfig {
   name: string;
   baseUrl?: string;
   models: ModelEntry[];
+  /** Extra HTTP headers sent with every call to this provider, for gateways that need them. */
+  headers?: Record<string, string>;
 }
 
 export const providersStorage = createStorage<ProviderConfig[]>('nb.providers', [], { liveUpdate: true });
