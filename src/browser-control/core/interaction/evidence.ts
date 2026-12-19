@@ -17,7 +17,7 @@ const POLL_MS = 100;
 const CAP_MS = 1_500;
 const NAVIGATION_READY_MS = 5_000;
 /** How long the block is watched after settle when the only evidence is its own mutations. */
-const VOLATILITY_MS = 400;
+const VOLATILITY_MS = 200;
 /** Weak signals: mutations alone do not say the action did something. */
 const WEAK = / mutations? in /;
 
@@ -103,16 +103,21 @@ export class Evidence {
     const { cdp, topology } = attachment;
     this.#tab = this.ctx.tab();
     const tabId = this.#tab.tabId;
-    if (this.target) {
-      this.#block = await this.ctx
-        .tab()
-        .probe!.call<string>(this.target.frame, this.target.objectId, 'watchBlock')
-        .catch(() => '');
-    }
-    this.#baseline = await this.#snapshot();
+    // The block watcher, the baseline and the page facts are independent: read them in one batch.
+    const block = this.target
+      ? this.ctx
+          .tab()
+          .probe!.call<string>(this.target.frame, this.target.objectId, 'watchBlock')
+          .catch(() => '')
+      : Promise.resolve('');
+    [this.#baseline, this.#block, this.#factsBefore, this.#focusBefore] = await Promise.all([
+      this.#snapshot(),
+      block,
+      this.#pageFacts(),
+      this.#focus(),
+    ]);
     this.#maskedBefore =
       this.masked || (!!this.target && isSensitiveState(this.#baseline.state, this.target.record.print.name));
-    [this.#factsBefore, this.#focusBefore] = await Promise.all([this.#pageFacts(), this.#focus()]);
     this.#offs.push(
       cdp.on('Page.frameNavigated', params => {
         const { frame } = params as { frame: { id: string; parentId?: string; url: string; urlFragment?: string } };
@@ -175,11 +180,16 @@ export class Evidence {
     let block = 0;
     if (this.target) {
       const probe = this.ctx.tab().probe!;
-      try {
-        state = await probe.call<ProbeState>(this.target.frame, this.target.objectId, 'state');
-        removed = !state.connected;
-        block = await probe.callGlobal<number>(this.target.frame, 'blockMutations');
-      } catch {
+      // The target's state and the block's mutation count are independent reads.
+      const [next, count] = await Promise.all([
+        probe.call<ProbeState>(this.target.frame, this.target.objectId, 'state').catch(() => null),
+        probe.callGlobal<number>(this.target.frame, 'blockMutations').catch(() => 0),
+      ]);
+      if (next) {
+        state = next;
+        removed = !next.connected;
+        block = count;
+      } else {
         removed = true;
       }
     }

@@ -251,6 +251,8 @@ export async function captureTier1(
   await Promise.all([...new Set(frames.map(f => f.sessionId))].map(s => enableDomains(cdp, s, state.enabledSessions)));
   const planned = await planFrames(cdp, frames);
   const layoutPromise = captureLayout(cdp, planned, state);
+  // The viewport does not depend on the frame captures: read it alongside them.
+  const viewportPromise = viewportOf(cdp);
   await Promise.all(
     planned
       .filter(f => f.status === 'captured')
@@ -270,8 +272,7 @@ export async function captureTier1(
         }
       }),
   );
-  const viewport = await viewportOf(cdp);
-  const layout = await layoutPromise;
+  const [viewport, layout] = await Promise.all([viewportPromise, layoutPromise]);
   const main = planned[0];
   const root = main?.nodes.find(n => roleOf(n) === 'RootWebArea');
   return {
