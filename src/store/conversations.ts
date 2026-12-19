@@ -152,6 +152,29 @@ export function branchFrom(entries: Entry[], leafId: string | null): Entry[] {
   return path.reverse();
 }
 
+/**
+ * Copies the path from the root to `entryId` (inclusive) into a new conversation: a branch the user can continue
+ * without changing the original chat. Returns undefined when the conversation or the entry does not exist.
+ */
+export async function forkConversation(conversationId: string, entryId: string): Promise<Conversation | undefined> {
+  const source = await getConversation(conversationId);
+  if (!source) return undefined;
+  const path = branchFrom(await getEntries(conversationId), entryId);
+  if (!path.length) return undefined;
+  const title = source.title ? `${source.title} (branch)`.slice(0, TITLE_LENGTH) : '';
+  const copy = await createConversation({ mode: source.mode, title });
+  for (const entry of path) {
+    // Every entry gets a new id, parent and time in the copy; the rest of its body is kept as it was.
+    const body: Record<string, unknown> = { ...entry };
+    delete body.id;
+    delete body.parentId;
+    delete body.conversationId;
+    delete body.at;
+    await appendEntry(copy.id, body as unknown as EntryBody);
+  }
+  return (await getConversation(copy.id)) ?? copy;
+}
+
 export async function setLeaf(conversationId: string, leafId: string | null): Promise<void> {
   await updateConversation(conversationId, { leafId });
 }
