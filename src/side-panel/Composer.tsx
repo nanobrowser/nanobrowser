@@ -68,9 +68,18 @@ export function AttachmentChips({ files, onRemove }: { files: PendingFile[]; onR
 }
 
 export type LauncherItem =
-  { kind: 'shortcut'; shortcut: SavedShortcut } | { kind: 'command'; command: 'new' | 'compact' };
+  { kind: 'shortcut'; shortcut: SavedShortcut } | { kind: 'command'; command: 'new' | 'compact' | 'mode' | 'model' };
 
-/** What `/query` offers: pinned shortcuts, the others, then `/new` and `/compact`. */
+/** The label of a built-in slash command. */
+export function commandLabel(command: string): MessageKey {
+  if (command === 'new') return 'launcher.new';
+  if (command === 'compact') return 'launcher.compact';
+  if (command === 'mode') return 'launcher.mode';
+  if (command === 'model') return 'launcher.model';
+  return 'launcher.none';
+}
+
+/** What `/query` offers: pinned shortcuts, the others, then `/new`, `/compact`, `/mode` and `/model`. */
 export function launcherItems(query: string, shortcuts: SavedShortcut[]): LauncherItem[] {
   const q = query.toLowerCase();
   const match = (name: string, description = '') => name.includes(q) || description.toLowerCase().includes(q);
@@ -78,7 +87,7 @@ export function launcherItems(query: string, shortcuts: SavedShortcut[]): Launch
     ...shortcuts.filter(s => s.pinned && match(s.name, s.description)),
     ...shortcuts.filter(s => !s.pinned && match(s.name, s.description)),
   ];
-  const commands = (['new', 'compact'] as const).filter(c => c.startsWith(q));
+  const commands = (['new', 'compact', 'mode', 'model'] as const).filter(c => c.startsWith(q));
   return [
     ...found.map((shortcut): LauncherItem => ({ kind: 'shortcut', shortcut })),
     ...commands.map((command): LauncherItem => ({ kind: 'command', command })),
@@ -123,7 +132,7 @@ function Launcher({
             <>
               <span className="font-mono font-medium text-nb-link">/{item.command}</span>
               <span className="truncate text-nb-muted">
-                {item.command === 'new' ? t('launcher.new') : t('launcher.compact')}
+                {t(commandLabel(item.command))}
               </span>
             </>
           )}
