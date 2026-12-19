@@ -8,6 +8,7 @@ import { Recorder, toWav } from '@src/ui/voice';
 import { t } from '@src/ui/i18n';
 import type { MessageKey } from '@src/ui/i18n';
 import type { SavedShortcut } from '@src/store/shortcuts';
+import type { SavedPlaybook } from '@src/store/playbooks';
 import { MAX_FILES } from '@src/store/attachments';
 import { TabPicker } from './TabBar';
 import { NoticeCard } from './NoticeCard';
@@ -68,19 +69,27 @@ export function AttachmentChips({ files, onRemove }: { files: PendingFile[]; onR
 }
 
 export type LauncherItem =
-  { kind: 'shortcut'; shortcut: SavedShortcut } | { kind: 'command'; command: 'new' | 'compact' };
+  | { kind: 'shortcut'; shortcut: SavedShortcut }
+  | { kind: 'playbook'; playbook: SavedPlaybook }
+  | { kind: 'command'; command: 'new' | 'compact' };
 
-/** What `/query` offers: pinned shortcuts, the others, then `/new` and `/compact`. */
-export function launcherItems(query: string, shortcuts: SavedShortcut[]): LauncherItem[] {
+/** What `/query` offers: pinned shortcuts, the others, then playbooks, then `/new` and `/compact`. */
+export function launcherItems(
+  query: string,
+  shortcuts: SavedShortcut[],
+  playbooks: SavedPlaybook[] = [],
+): LauncherItem[] {
   const q = query.toLowerCase();
   const match = (name: string, description = '') => name.includes(q) || description.toLowerCase().includes(q);
   const found = [
     ...shortcuts.filter(s => s.pinned && match(s.name, s.description)),
     ...shortcuts.filter(s => !s.pinned && match(s.name, s.description)),
   ];
+  const foundPlaybooks = playbooks.filter(p => match(p.name, p.description));
   const commands = (['new', 'compact'] as const).filter(c => c.startsWith(q));
   return [
     ...found.map((shortcut): LauncherItem => ({ kind: 'shortcut', shortcut })),
+    ...foundPlaybooks.map((playbook): LauncherItem => ({ kind: 'playbook', playbook })),
     ...commands.map((command): LauncherItem => ({ kind: 'command', command })),
   ];
 }
@@ -106,7 +115,7 @@ function Launcher({
         // The input keeps focus and handles the keys (aria-activedescendant); a click picks too.
         // eslint-disable-next-line jsx-a11y/click-events-have-key-events
         <li
-          key={item.kind === 'shortcut' ? item.shortcut.id : item.command}
+          key={item.kind === 'shortcut' ? item.shortcut.id : item.kind === 'playbook' ? item.playbook.id : item.command}
           id={`nb-launcher-${i}`}
           role="option"
           aria-selected={i === selected}
@@ -118,6 +127,14 @@ function Launcher({
               <span className="font-mono font-medium text-nb-link">/{item.shortcut.name}</span>
               {item.shortcut.pinned ? <StarIcon filled size={12} className="self-center text-amber-500" /> : null}
               <span className="truncate text-nb-muted">{item.shortcut.description || item.shortcut.text}</span>
+            </>
+          ) : item.kind === 'playbook' ? (
+            <>
+              <span className="font-mono font-medium text-nb-link">/{item.playbook.name}</span>
+              <span className="shrink-0 rounded-full bg-nb-surface px-1.5 text-[10px] text-nb-muted">
+                {t('playbook.badge')}
+              </span>
+              <span className="truncate text-nb-muted">{item.playbook.description || item.playbook.text}</span>
             </>
           ) : (
             <>
@@ -178,6 +195,7 @@ export function Composer({
   quotes = [],
   onRemoveQuote,
   shortcuts = [],
+  playbooks = [],
   onLaunch,
   noModel = false,
 }: {
@@ -219,7 +237,9 @@ export function Composer({
   onRemoveQuote?: (index: number) => void;
   /** The user's shortcuts, for the `/` launcher. */
   shortcuts?: SavedShortcut[];
-  /** A shortcut or a command picked in the launcher. */
+  /** The user's playbooks, for the `/` launcher. */
+  playbooks?: SavedPlaybook[];
+  /** A shortcut, playbook or command picked in the launcher. */
   onLaunch?: (item: LauncherItem) => void;
   /** No model is set up: nothing can be typed, attached or recorded until one is. */
   noModel?: boolean;
@@ -396,7 +416,7 @@ export function Composer({
 
   const at = onShareTab ? /(?:^|\s)@([^\s@]*)$/.exec(text) : null;
   const slash = onLaunch && !launcherClosed ? /^\/([a-z0-9-]*)$/i.exec(text) : null;
-  const items = slash ? launcherItems(slash[1], shortcuts) : [];
+  const items = slash ? launcherItems(slash[1], shortcuts, playbooks) : [];
   const pick = (item: LauncherItem) => {
     setText('');
     setSelected(0);

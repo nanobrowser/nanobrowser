@@ -1,6 +1,7 @@
 // The panel protocol: one chrome.runtime Port per panel document, commands from the panel and events from the worker.
 // The panel never reads the stores itself; it draws what the worker sends.
 import type { ReasoningEffort } from '@src/llm/catalogue';
+import type { PlaybookDraft } from '@src/store/playbooks';
 import type {
   Conversation,
   LivePair,
@@ -42,6 +43,8 @@ export type PanelCommand =
       startUrl?: string;
       /** The message is a saved shortcut's, for the usage counts. */
       shortcut?: true;
+      /** The message is a saved playbook's: the worker counts the run. */
+      playbookId?: string;
     }
   | {
       type: 'queue';
@@ -75,7 +78,9 @@ export type PanelCommand =
   /** "Screenshot of this tab": taken through the layer, answered with an `attached` event. */
   | { type: 'screenshot-tab'; tabId: number; conversationId: string | null }
   /** Voice input was used, for the usage counts. */
-  | { type: 'voice-used' };
+  | { type: 'voice-used' }
+  /** Asks the worker to compress this conversation into a playbook draft. */
+  | { type: 'draft-playbook'; conversationId: string; requestId: string; baseId?: string };
 
 /** A tool row of the activity block. */
 export interface ToolRow {
@@ -225,6 +230,7 @@ export type PanelEventBody =
   /** The conversation this panel now shows: its tab's, a new one, or one opened from Recent tasks. */
   | { type: 'bound'; conversationId: string | null }
   | { type: 'export'; conversationId: string; filename: string; markdown: string }
+  | { type: 'playbook-draft'; requestId: string; draft?: PlaybookDraft; error?: string }
   | { type: 'error'; message: string };
 
 export type PanelEvent = PanelEventBody & { seq: number; conversationId: string | null };
