@@ -7,14 +7,15 @@ import type { ReactNode } from 'react';
 import { listModels, resolveProfile } from '@src/llm';
 import type { ModelList, ProviderKind } from '@src/llm';
 import { newId } from '@src/store/conversations';
+import { isManaged } from '@src/store/managed-provider';
 import { DEFAULT_SETTINGS, findModel, keysStorage, providersStorage, settingsStorage } from '@src/store/settings';
 import type { ModelEntry, ProviderConfig } from '@src/store/settings';
 import { Button, Input, Notice, Select, Switch } from '@src/ui/components';
-import { useStorage } from '@src/ui/hooks';
+import { useProviders, useStorage } from '@src/ui/hooks';
 import { setLanguage, t, useLanguage } from '@src/ui/i18n';
 import type { MessageKey } from '@src/ui/i18n';
 import { applyTheme } from '@src/ui/theme';
-import { KeyInput, KeyLink, KINDS, ListedCount, OriginFix } from './ProvidersSection';
+import { KeyInput, KeyLink, KINDS, ListedCount, ManagedProviderNotice, OriginFix } from './ProvidersSection';
 import { SettingsCard, SettingsRow } from './SettingsCard';
 import { BrowserFeaturesRow } from './BrowserFeaturesCard';
 import { listProblem, testModel } from './model-test';
@@ -27,9 +28,9 @@ const PANEL_PATH = 'sidepanel.html';
 export function Welcome() {
   useLanguage();
   const settings = useStorage(settingsStorage, DEFAULT_SETTINGS);
-  const providers = useStorage(providersStorage, NO_PROVIDERS);
-  // Step 2's Next waits for a default model; until then, Set it later goes on.
-  const hasModel = !!findModel(providers, settings.defaultModel);
+  const providers = useProviders() ?? NO_PROVIDERS;
+  const managed = providers.find(p => isManaged(p.id));
+  const hasModel = !!findModel(providers, settings.defaultModel) || (!!managed && !settings.defaultModel);
   const [step, setStep] = useState(0);
   const tabId = useRef<number | undefined>();
   useEffect(() => void setLanguage(settings.uiLanguage), [settings.uiLanguage]);
@@ -69,6 +70,7 @@ export function Welcome() {
           {step === 0 ? <WelcomeStep /> : step === 2 ? <TipsStep /> : null}
           {/* Kept mounted, so the chosen provider and model are still there after Next and Back. */}
           <div className={step === 1 ? 'flex flex-col gap-6' : 'hidden'}>
+            {managed ? <ManagedProviderNotice provider={managed} /> : null}
             <ModelStep />
           </div>
         </main>

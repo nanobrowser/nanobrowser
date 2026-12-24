@@ -28,12 +28,14 @@ When you remove Nanobrowser, Chrome opens a short optional Google Form that asks
 
 ## What is sent to the providers you choose
 
-To work, Nanobrowser sends data directly from your browser to the AI providers you set up, and only to them:
+To work, Nanobrowser sends data directly from your browser to the providers you use:
 
 - **Your model provider** (for example Anthropic, OpenAI, Google, OpenRouter, or a local server such as Ollama): your messages, your attachments, the content of the tabs the agent works in, and, for models that can see images, screenshots of those tabs.
 - **Your voice model provider** (OpenAI or Google), only if you turn on voice input: the audio of each recording. Recordings are not kept.
 
-How these providers handle your data is governed by their own privacy policies. If you use a local model, the data stays on your computer.
+On a managed browser, your organization can supply a model gateway. You can see its address and models on the welcome page and in Settings → Providers. On a fresh profile, its first model is selected in the panel. When you use one of these models, the gateway receives the same model inputs listed above. A gateway on your computer can forward them to another provider. Nanobrowser sends no personal API key or cookies to the gateway.
+
+How these providers handle your data is governed by their own privacy policies. If you run the model entirely on your computer, the data stays there.
 
 ## API keys
 
