@@ -6,6 +6,7 @@ import type { LearntFacts } from '../llm/profiles';
 import { MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW } from '../llm/catalogue';
 import type { ReasoningEffort, ReasoningSupport } from '../llm/catalogue';
 import { createStorage } from './storage';
+import { isManaged, readManagedProvider, withManagedProvider } from './managed-provider';
 import type { LivePair, ModelRef, PermissionMode } from './types';
 
 export type UiLanguage = 'auto' | 'en' | 'zh_CN' | 'zh_TW';
@@ -118,6 +119,12 @@ export interface ProviderConfig {
 
 export const providersStorage = createStorage<ProviderConfig[]>('nb.providers', [], { liveUpdate: true });
 
+/** Read policy again at the start of a run. Only personal providers belong in the writable store. */
+export async function availableProviders(): Promise<ProviderConfig[]> {
+  const [local, managed] = await Promise.all([providersStorage.get(), readManagedProvider()]);
+  return withManagedProvider(local, managed);
+}
+
 /** API keys by provider id. Never exported, never logged, never sent anywhere but to their provider. */
 export const keysStorage = createStorage<Record<string, string>>('nb.keys', {}, { liveUpdate: true });
 
@@ -199,23 +206,28 @@ export function findModel(
   return provider && model ? { provider, model } : null;
 }
 
-/**
- * The model a conversation uses: the first of `wanted` that is configured and passed the tool test, else the first
- * such model. Null only when there is none. The panel's picker follows the same rule.
- */
+/** A missing selection must never silently move a conversation between a personal provider and a gateway. */
+export function selectModel(models: ModelRef[], ...wanted: Array<ModelRef | null | undefined>): ModelRef | null {
+  const first = wanted.find(ref => ref != null);
+  const match = (ref: ModelRef) => models.find(m => m.providerId === ref.providerId && m.model === ref.model);
+  if (first && isManaged(first.providerId)) return match(first) ?? null;
+  for (const ref of wanted) {
+    if (!ref || isManaged(ref.providerId)) continue;
+    const found = match(ref);
+    if (found) return found;
+  }
+  return models.find(m => !first || !isManaged(m.providerId)) ?? null;
+}
+
+/** The worker and picker choose from the same models that passed the tool test. */
 export function usableModel(
   providers: ProviderConfig[],
   ...wanted: Array<ModelRef | null | undefined>
 ): ModelRef | null {
-  for (const ref of wanted) {
-    const found = findModel(providers, ref);
-    if (found && !found.model.noToolCalling) return { providerId: found.provider.id, model: found.model.name };
-  }
-  for (const p of providers) {
-    const m = p.models.find(x => !x.noToolCalling);
-    if (m) return { providerId: p.id, model: m.name };
-  }
-  return null;
+  const models = providers.flatMap(p =>
+    p.models.filter(m => !m.noToolCalling).map(m => ({ providerId: p.id, model: m.name })),
+  );
+  return selectModel(models, ...wanted);
 }
 
 /** Whether a configured model reasons: what Test models learnt, else the catalogue. */

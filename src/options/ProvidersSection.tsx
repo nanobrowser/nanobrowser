@@ -6,6 +6,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { listModels, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW } from '@src/llm';
 import type { ConnectionResult, ModelList, ProviderKind } from '@src/llm';
 import type { ReasoningEffort } from '@src/llm/catalogue';
+import { isManaged } from '@src/store/managed-provider';
 import {
   autoWindow,
   capabilityOf,
@@ -27,7 +28,7 @@ import { SettingsCard } from './SettingsCard';
 import { VoiceCard } from './VoiceCard';
 import { listProblem, saveTest, testModel, wholeTestOnAdd } from './model-test';
 import { effortRow } from '@src/side-panel/ModelMenu';
-import { useStorage } from '@src/ui/hooks';
+import { useProviders, useStorage } from '@src/ui/hooks';
 import { CheckIcon, ChevronIcon, CloseIcon, EyeIcon, EyeOffIcon, PlusIcon, TrashIcon } from '@src/ui/icons';
 import { t } from '@src/ui/i18n';
 import type { MessageKey } from '@src/ui/i18n';
@@ -122,8 +123,17 @@ function updateProvider(id: string, patch: Partial<ProviderConfig>): Promise<voi
 const ICON_BUTTON =
   'rounded-md p-1.5 text-nb-muted hover:bg-nb-surface hover:text-nb-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-nb-accent';
 
+export function ManagedProviderNotice({ provider }: { provider: ProviderConfig }) {
+  return (
+    <Notice>
+      <span className="break-words">{t('models.managed', { url: provider.baseUrl ?? '' })}</span>
+      <div className="break-words font-mono text-sm">{provider.models.map(m => m.name).join(', ')}</div>
+    </Notice>
+  );
+}
+
 export function ProvidersSection() {
-  const providers = useStorage(providersStorage, EMPTY_PROVIDERS);
+  const providers = useProviders() ?? EMPTY_PROVIDERS;
   const settings = useStorage(settingsStorage, DEFAULT_SETTINGS);
 
   const add = async (choice: string) => {
@@ -192,7 +202,7 @@ export function ProvidersSection() {
             </Select>
           </label>
         ) : null}
-        {current && settings.defaultModel ? (
+        {current && settings.defaultModel && !isManaged(settings.defaultModel.providerId) ? (
           <WindowField key={current} model={settings.defaultModel} providers={providers} />
         ) : null}
       </SettingsCard>
@@ -201,9 +211,15 @@ export function ProvidersSection() {
         <Notice tone="ok">{t('models.keysNote')}</Notice>
         {providers.length ? (
           <ul className="divide-y divide-nb-border border-y border-nb-border">
-            {providers.map(p => (
-              <ProviderItem key={p.id} provider={p} />
-            ))}
+            {providers.map(p =>
+              isManaged(p.id) ? (
+                <li className="py-3" key={p.id}>
+                  <ManagedProviderNotice provider={p} />
+                </li>
+              ) : (
+                <ProviderItem key={p.id} provider={p} />
+              ),
+            )}
           </ul>
         ) : null}
         <AddProvider onAdd={choice => void add(choice)} />

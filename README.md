@@ -83,6 +83,23 @@ You can also set a site to **Allow** (go ahead in both modes), **Ask** (ask in b
 - **Local models** work best for simple, clear tasks. We currently recommend **Qwen3.8 27B**. Give them a context window of 16k tokens or more. Ollama needs `OLLAMA_ORIGINS` to allow the extension, and LM Studio needs CORS on; the provider card shows how when a request is refused.
 - **Voice input** uses OpenAI's or Gemini's voice model with your key from that provider.
 
+### Managed browsers
+
+An administrator can offer one OpenAI-compatible gateway through [extension policy](https://developer.chrome.com/docs/extensions/reference/manifest/storage). Set `ManagedProvider` for Nanobrowser in the work profile. For example:
+
+```json
+{
+  "ManagedProvider": {
+    "baseUrl": "https://gateway.example/v1",
+    "models": ["team-chat", "team-vision"]
+  }
+}
+```
+
+Use an HTTPS API base URL without credentials, a query or a fragment. HTTP is allowed on `127.0.0.1`, `[::1]` and `localhost`. List 1–100 model IDs that support streaming chat completions and tool calling. The gateway must control access and handle the upstream API key. **Keep secrets out of browser policy.** Nanobrowser sends no API key or cookies to this gateway and refuses redirects.
+
+Check `chrome://policy` or `edge://policy`, then **Settings → Providers**. The gateway and its models are read-only. On a fresh profile, the panel selects the first model. Personal providers come first and you can still choose your own model. Removing the policy removes the gateway from the picker. Choose a new model if your selection disappears.
+
 ## 💡 Try these
 
 > "Summarize this page in a few bullet points."

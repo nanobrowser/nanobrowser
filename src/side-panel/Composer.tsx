@@ -3,6 +3,7 @@
 // active.
 import { useEffect, useRef, useState } from 'react';
 import type { ModelRef, PermissionMode } from '@src/store/types';
+import { selectModel } from '@src/store/settings';
 import type { AttachmentRef } from '@src/ui/protocol';
 import { Recorder, toWav } from '@src/ui/voice';
 import { t } from '@src/ui/i18n';
@@ -140,16 +141,12 @@ export function sameModel(a: ModelRef | null | undefined, b: ModelRef | null | u
   return !!a && !!b && a.providerId === b.providerId && a.model === b.model;
 }
 
-/**
- * The model the picker shows: the first of `wanted` (the conversation's or the chosen one, then the default model)
- * that is still configured, else the first configured model. Null only when no model is configured.
- */
+/** Use the same fallback rules as the worker when a provider disappears. */
 export function pickModel(models: ModelChoice[], ...wanted: Array<ModelRef | null | undefined>): ModelRef | null {
-  for (const ref of wanted) {
-    const found = models.find(m => sameModel(m.ref, ref));
-    if (found) return found.ref;
-  }
-  return models[0]?.ref ?? null;
+  return selectModel(
+    models.map(m => m.ref),
+    ...wanted,
+  );
 }
 
 export function Composer({
