@@ -3,6 +3,7 @@ import { find, read, screenshot, snapshot } from './observe';
 import { tabs } from './tabs';
 import { navigate } from './navigate';
 import { click, hover, scroll } from './act';
+import { drag } from './drag';
 import { press, set, type } from './text';
 import { wait } from './wait';
 import { handleDialog } from './dialog';
@@ -20,6 +21,7 @@ export const TOOL_HANDLERS: Record<string, ToolHandler> = {
   navigate: (ctx, args) => navigate(ctx, args as never),
   click: (ctx, args) => click(ctx, args as never),
   hover: (ctx, args) => hover(ctx, args as never),
+  drag: (ctx, args) => drag(ctx, args as never),
   scroll: (ctx, args) => scroll(ctx, args as never),
   set: (ctx, args) => set(ctx, args as never),
   type: (ctx, args) => type(ctx, args as never),

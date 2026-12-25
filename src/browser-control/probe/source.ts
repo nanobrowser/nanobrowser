@@ -156,7 +156,7 @@ export interface ProbeApi {
   mutations(): number;
   hitAccepts(target: Element, hit: Node): HitVerdict;
   describe(el: Node): string;
-  armGuard(target: Element, mode: 'pointer' | 'text', lifetimeMs?: number, unfocused?: boolean): void;
+  armGuard(target: Element, mode: 'pointer' | 'text', lifetimeMs?: number, unfocused?: boolean, drop?: Element): void;
   armAncestorGuard(lifetimeMs?: number): void;
   armAwayGuard(lifetimeMs?: number): void;
   armDocumentGuard(lifetimeMs?: number): void;
@@ -911,9 +911,10 @@ export function probeMain(): void {
      * can move focus between two keys. Keys go to the element that has focus, so only the target itself is accepted:
      * a control inside it (a button in an editor) is another element, which nothing classified.
      */
-    armGuard(target: Element, mode: 'pointer' | 'text', lifetimeMs = 4000, unfocused = false) {
+    armGuard(target: Element, mode: 'pointer' | 'text', lifetimeMs = 4000, unfocused = false, drop?: Element) {
       guard?.remove();
       const roots = rootsOf(target);
+      const dropRoots = drop && rootsOf(drop);
       // The document guard's target is the body: no focused element at all also counts as the body.
       const accepts = (hit: Element | null) =>
         hit === target || (unfocused && (!hit || hit === document.documentElement));
@@ -931,6 +932,21 @@ export function probeMain(): void {
         if (report.verdict === 'cancelled') return cancel(e);
         let hit: Element | null = null;
         if (mode === 'pointer') {
+          if (drop && dropRoots) {
+            // A mouse drag must not activate a common ancestor or start a native transfer.
+            if (e.type === 'click' || e.type === 'dragstart') return cancel(e);
+            if (e.type === 'pointerup' || e.type === 'mouseup') {
+              const { clientX, clientY } = e as MouseEvent;
+              hit = deepElementFromPoint(clientX, clientY, dropRoots);
+              if (hit && api.hitAccepts(drop, hit).accepted) return;
+              // A sortable widget may have moved the dragged item under the pointer.
+              const item = deepElementFromPoint(clientX, clientY, roots);
+              if (item && api.hitAccepts(target, item).accepted) return;
+              report.verdict = 'cancelled';
+              report.hit = hit ? api.describe(hit) : 'nothing';
+              return cancel(e);
+            }
+          }
           if (!PRESSES.includes(e.type)) return;
           const m = e as MouseEvent;
           hit = deepElementFromPoint(m.clientX, m.clientY, roots);
@@ -955,7 +971,7 @@ export function probeMain(): void {
         cancel(e);
       };
       install(
-        mode === 'pointer' ? POINTER_EVENTS : TEXT_EVENTS,
+        drop ? [...POINTER_EVENTS, 'dragstart'] : mode === 'pointer' ? POINTER_EVENTS : TEXT_EVENTS,
         handler,
         lifetimeMs,
         report,

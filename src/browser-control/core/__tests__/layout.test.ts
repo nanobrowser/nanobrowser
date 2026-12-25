@@ -4,7 +4,7 @@ import { RefRegistry } from '../refs';
 import type { Capture } from '../perception/capture';
 import { buildObservation } from '../perception/observe';
 import { decodeLayout } from '../perception/outline';
-import { digestText } from '../perception/layout';
+import { digestText, layoutRole, layoutSignal } from '../perception/layout';
 import { changedSources } from '../interaction/resolve';
 
 const load = (page: string): Capture =>
@@ -13,6 +13,18 @@ const observe = (capture: Capture, registry = new RefRegistry('e')) =>
   buildObservation(capture, registry, { mode: 'all', budget: 30_000 });
 
 describe('tier 2: layout snapshot', () => {
+  it('gives the drag handle a ref without promoting children that inherit its cursor', () => {
+    const doc = [...decodeLayout(load('d-clickables')).values()][0];
+    const card = doc.byIndex.find(n => n?.attrs.id === 'open-settings')!;
+    for (const cursor of ['grab', 'move']) {
+      const handle = { ...card, clickable: false, styles: { ...card.styles, cursor } };
+      const signal = layoutSignal(handle, undefined);
+      expect(signal).toBe('drag handle');
+      expect(layoutRole(handle, signal!)).toBe('draggable');
+      expect(layoutSignal(handle, handle)).toBeNull();
+    }
+  });
+
   it('decodes documents with tags, bounds, styles and the click-listener flag', () => {
     const docs = decodeLayout(load('d-clickables'));
     const doc = [...docs.values()][0];

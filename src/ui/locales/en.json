@@ -203,6 +203,7 @@
   "act.type": "Typed into {target}",
   "act.press": "Pressed {keys}",
   "act.hover": "Pointed at {target}",
+  "act.drag": "Dragged {target}",
   "act.scroll": "Scrolled",
   "act.dialog": "Answered a dialog",
   "act.ask": "Asked you",

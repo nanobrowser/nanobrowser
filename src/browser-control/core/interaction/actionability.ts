@@ -161,7 +161,7 @@ async function checkOnce(ctx: ToolContext, target: ResolvedTarget, needs: Needs)
 }
 
 /** The receives-events check: in the target's session, then at every process boundary up to the top. */
-async function hitTest(
+export async function hitTest(
   ctx: ToolContext,
   target: ResolvedTarget,
   local: Point,
