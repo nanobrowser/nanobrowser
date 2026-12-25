@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Sortable list</title>
+<style>
+  #items {
+    width: 240px;
+    user-select: none;
+  }
+  #items > div {
+    cursor: grab;
+    border: 1px solid;
+    padding: 16px;
+  }
+</style>
+<div id="items">
+  <div>One</div>
+  <div>Two</div>
+  <div>Three</div>
+</div>
+<output id="order">One, Two, Three</output>
+<script>
+  const items = document.getElementById('items');
+  const order = document.getElementById('order');
+  const events = (window.events = []);
+  let source;
+  items.addEventListener('mousedown', e => {
+    if (!e.isTrusted || e.button !== 0) return;
+    events.push('down');
+    source = e.target;
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', e => {
+    if (!source || !e.isTrusted || e.buttons !== 1) return;
+    events.push('move');
+    if (location.search === '?swap' && items.lastElementChild.textContent === 'Three') {
+      items.lastElementChild.textContent = 'Delete';
+    }
+  });
+  document.addEventListener('mouseup', e => {
+    if (!source || !e.isTrusted || e.buttons !== 0) return;
+    events.push('up');
+    if (events.includes('move') && e.target.parentElement === items) {
+      if (source.compareDocumentPosition(e.target) & Node.DOCUMENT_POSITION_FOLLOWING) e.target.after(source);
+      else e.target.before(source);
+      order.textContent = [...items.children].map(item => item.textContent).join(', ');
+    }
+    source = null;
+  });
+  document.addEventListener('click', () => events.push('click'));
+</script>
