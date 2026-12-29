@@ -56,6 +56,7 @@ import { checkSave } from '@src/agent/save-file';
 import { conversationMarkdown, exportName } from '@src/agent/export';
 import { isBlockedSite, quote } from '@src/browser-control';
 import { clearShortcuts, isStartUrl } from '@src/store/shortcuts';
+import { historyStorage } from '@src/store/history';
 import { OLD_KEYS, UPGRADE_KEY, deleteOldChats } from '@src/store/legacy';
 import { upgradeFromOldVersion } from './upgrade';
 import { WHATS_NEW_KEY } from '@src/store/whats-new';
@@ -733,6 +734,7 @@ export class RunManager {
       for (const c of await listConversations()) await this.#delete(c.id, false);
       await deleteEverything();
       await clearShortcuts();
+      await historyStorage.set([]);
       // The old conversations go first: with them still there and the upgrade record gone, a worker start in between
       // would run the move again.
       await deleteOldChats();
