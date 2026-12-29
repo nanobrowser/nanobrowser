@@ -23,7 +23,7 @@ export interface Settings {
   uiLanguage: UiLanguage;
   /** 'auto': answer in the language of the user's message. */
   responseLanguage: string;
-  /** The voice model for voice input, from an OpenAI or Gemini provider; null until one is chosen. */
+  /** The voice model for voice input, from an OpenAI, Gemini, or OpenAI-compatible provider; null until one is chosen. */
   voiceModel: ModelRef | null;
   /** The language spoken for voice input, as a BCP 47 tag; 'auto' lets the voice model detect it. */
   dictationLanguage: string;

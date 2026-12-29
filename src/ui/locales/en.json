@@ -327,7 +327,7 @@
   "voice.description": "Press the mic and talk. Your words show up as text. The audio goes only to the voice model's provider.",
   "voice.model": "Voice model",
   "voice.modelHint": "Turns your recording into text.",
-  "voice.modelNeedsKey": "Add an OpenAI or Google Gemini provider with its API key below, then choose its voice model here.",
+  "voice.modelNeedsKey": "Add an OpenAI or Google Gemini provider, or an OpenAI-compatible provider with a base URL, then choose its voice model here. An API key is optional for OpenAI-compatible servers.",
   "voice.languageHint": "The language you speak. Choosing it can make the text more accurate.",
   "voice.detect": "Detect automatically",
   "voice.mic.granted": "Microphone access granted",

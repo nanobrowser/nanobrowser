@@ -178,7 +178,20 @@ function hiddenEntry(name: string, m: ListEntry): boolean {
     (Array.isArray(params) && !params.includes('tools')) ||
     (Array.isArray(methods) && !methods.includes('generateContent')) ||
     (Array.isArray(m.inferenceTypesSupported) && !m.inferenceTypesSupported.includes('ON_DEMAND'));
-  return deprecated || unusable || NOT_CHAT.test(name);
+  const architecture =
+    m.architecture && typeof m.architecture === 'object' ? (m.architecture as Record<string, unknown>) : undefined;
+  const modalities = Array.isArray(m.input_modalities)
+    ? m.input_modalities
+    : Array.isArray(architecture?.input_modalities)
+      ? architecture.input_modalities
+      : undefined;
+  const voiceOnly =
+    m.type === 'stt' ||
+    m.type === 'transcription' ||
+    (Array.isArray(modalities) &&
+      modalities.length > 0 &&
+      modalities.every(modality => String(modality).toLowerCase() === 'audio'));
+  return deprecated || unusable || voiceOnly || NOT_CHAT.test(name);
 }
 
 interface BedrockModel {
