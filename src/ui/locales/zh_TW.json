@@ -469,5 +469,11 @@
   "models.noReasoning": "不推理",
   "notice.reasoningDropped": "此模型不接受推理設定；將不使用該設定繼續。",
   "notice.imagesDropped": "此模型不接受圖片；將不使用圖片繼續。",
-  "notice.stopped": "已停止 · 接下來要 Nanobrowser 做什麼？"
+  "notice.stopped": "已停止 · 接下來要 Nanobrowser 做什麼？",
+  "composer.command.modelAmbiguous": "有多個模型符合 {query}。請從模型選單選擇。",
+  "composer.command.modelNotFound": "沒有符合 {query} 的模型。",
+  "launcher.model": "切換模式（/mode ask|auto）",
+  "launcher.mode": "切換模式（/mode ask|auto）",
+  "composer.command.noModels": "尚未設定模型。",
+  "composer.command.modeInvalid": "請使用 /mode ask 或 /mode auto。"
 }

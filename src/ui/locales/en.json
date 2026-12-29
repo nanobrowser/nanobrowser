@@ -469,5 +469,11 @@
   "models.noReasoning": "does not reason",
   "notice.reasoningDropped": "This model did not take the reasoning setting; continuing without it.",
   "notice.imagesDropped": "This model did not take images; continuing without them.",
-  "notice.stopped": "Stopped · What should Nanobrowser do instead?"
+  "notice.stopped": "Stopped · What should Nanobrowser do instead?",
+  "composer.command.modelAmbiguous": "More than one model matches {query}. Choose one from the model menu.",
+  "composer.command.modelNotFound": "No model matches {query}.",
+  "launcher.model": "Switch mode (/mode ask|auto)",
+  "launcher.mode": "Switch mode (/mode ask|auto)",
+  "composer.command.noModels": "No model is configured.",
+  "composer.command.modeInvalid": "Use /mode ask or /mode auto."
 }

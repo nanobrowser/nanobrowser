@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncE
 import { capabilityOf, DEFAULT_SETTINGS, keysStorage, providersStorage, settingsStorage } from '@src/store/settings';
 import type { ProviderConfig } from '@src/store/settings';
 import type { LivePair, ModelRef, PermissionMode } from '@src/store/types';
+import { parseLocalCommand } from './commands';
 import { makePair } from '@src/llm/profiles';
 import type { ReasoningEffort } from '@src/llm/catalogue';
 import { useStorage } from '@src/ui/hooks';
@@ -90,6 +91,7 @@ export function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const shortcuts = useShortcuts();
   const [autoNotice, setAutoNotice] = useState(false);
+  const [commandError, setCommandError] = useState<string | null>(null);
   /** A message held back because it looks like a card number. */
   const [held, setHeld] = useState<string | null>(null);
   /** Tabs picked with @ before the conversation exists; shared with the first message. */
@@ -300,6 +302,19 @@ export function App() {
       return;
     }
     if (text.trim() === '/new') return newChat();
+    const command = parseLocalCommand(text, { mode, model, models });
+    if (command) {
+      setCommandError(null);
+      if (command.kind === 'mode') changeMode(command.mode);
+      else if (command.kind === 'model') choose({ model: command.model, reasoning });
+      else if (command.error === 'modeInvalid') setCommandError(t('composer.command.modeInvalid'));
+      else if (command.error === 'noModels') setCommandError(t('composer.command.noModels'));
+      else if (command.error === 'modelAmbiguous')
+        setCommandError(t('composer.command.modelAmbiguous', { query: command.query ?? '' }));
+      else setCommandError(t('composer.command.modelNotFound', { query: command.query ?? '' }));
+      return;
+    }
+    setCommandError(null);
     if (active && state.conversationId) {
       client.send({
         type: 'queue',
@@ -517,6 +532,11 @@ export function App() {
             {/* The What's new card comes first; the notices below still show under it. The rating card waits for it (useRatingCard). */}
             {whatsNew ? <WhatsNewCard release={whatsNew} /> : null}
             {ratingCard ? <RatingCard /> : null}
+            {commandError ? (
+              <p className="text-xs text-red-700 dark:text-red-300" role="alert">
+                {commandError}
+              </p>
+            ) : null}
             {attachError ? (
               <p className="text-xs text-amber-700 dark:text-amber-300" role="alert">
                 {attachError}
