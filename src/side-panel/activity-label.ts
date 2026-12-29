@@ -44,6 +44,7 @@ const LABELS: Record<string, MessageKey> = {
   upload: 'act.upload',
   read_attachment: 'act.readAttachment',
   save_file: 'act.saveFile',
+  todo: 'act.todo',
 };
 
 const ALLOWED: Record<string, MessageKey> = {
@@ -51,6 +52,12 @@ const ALLOWED: Record<string, MessageKey> = {
   'site-rule': 'act.allowedRule',
   auto: 'act.allowedAuto',
 };
+
+/** A short duration for an activity row: "850 ms" under a second, "1.2 s" after. */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`;
+  return `${(ms / 1000).toFixed(1)} s`;
+}
 
 /** Typed values are masked in what the panel shows, as in the audit log. */
 export function maskArgs(args: unknown): unknown {

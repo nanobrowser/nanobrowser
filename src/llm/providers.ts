@@ -152,6 +152,20 @@ export function openAICompatibleBaseUrl(kind: ProviderKind, baseUrl?: string): s
   return url;
 }
 
+/**
+ * A stable opaque key for OpenAI prompt caching, the same for every request to one model at one endpoint. OpenAI uses
+ * a cache key to route matching prompt prefixes to the same cached copy.
+ */
+export function promptCacheKey(spec: Pick<ModelSpec, 'kind' | 'modelName' | 'baseUrl'>): string {
+  const text = `${spec.kind}|${spec.modelName}|${spec.baseUrl ?? ''}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `nb-${hash.toString(16).padStart(8, '0')}`;
+}
+
 export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): ChatModel {
   const { kind, modelName, apiKey } = spec;
   const fetch = options.fetch;
@@ -183,7 +197,8 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
       return {
         spec,
         model: openai.responses(modelName),
-        providerOptions: { openai: { strictJsonSchema: false, store: false } },
+        // The prompt cache is on by default at OpenAI; a stable key keeps a conversation's prefix on the same cache.
+        providerOptions: { openai: { strictJsonSchema: false, store: false, promptCacheKey: promptCacheKey(spec) } },
       };
     }
     case 'bedrock': {

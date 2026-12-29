@@ -183,6 +183,7 @@ describe('the context after a compaction', () => {
 });
 
 const SMALL_MODEL_OFF = [
+  'todo',
   'find',
   'screenshot',
   'wait',

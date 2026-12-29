@@ -109,10 +109,14 @@ export class RunWriter {
     isError: boolean,
     result?: unknown,
     image?: { data: string; mediaType: string; note: string; thumb?: string },
+    durationMs?: number,
   ) {
     const parts: MessagePart[] = [{ type: 'tool-result', toolCallId, toolName, text, isError }];
     if (image) parts.push({ type: 'image', ...image });
-    return this.message({ role: 'tool', parts }, { result });
+    return this.message(
+      { role: 'tool', parts },
+      { result, ...(durationMs !== undefined ? { meta: { durationMs } } : {}) },
+    );
   }
 
   ui(kind: EntryOf<'ui'>['kind'], data: unknown) {

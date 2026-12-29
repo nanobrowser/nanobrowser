@@ -55,7 +55,11 @@ import { isNumberedCopy, saveText } from './downloads';
 import { checkSave } from '@src/agent/save-file';
 import { conversationMarkdown, exportName } from '@src/agent/export';
 import { isBlockedSite, quote } from '@src/browser-control';
-import { clearShortcuts, isStartUrl } from '@src/store/shortcuts';
+import { clearShortcuts, isStartUrl, listShortcuts } from '@src/store/shortcuts';
+import { checkMemory, memoryStorage } from '@src/store/memory';
+import { routinesStorage } from '@src/store/routines';
+import { activePersona, personasStorage } from '@src/store/personas';
+import { historyStorage } from '@src/store/history';
 import { OLD_KEYS, UPGRADE_KEY, deleteOldChats } from '@src/store/legacy';
 import { upgradeFromOldVersion } from './upgrade';
 import { WHATS_NEW_KEY } from '@src/store/whats-new';
@@ -479,6 +483,38 @@ export class RunManager {
     }
   }
 
+  /**
+   * Starts a routine from Settings → Routines: a new background tab, a new conversation in Ask mode, and its prompt.
+   * With no panel in view, a notification says when the run needs the user or finishes.
+   */
+  async startRoutine(routine: { prompt: string; startUrl?: string }): Promise<boolean> {
+    const startUrl = routine.startUrl?.trim() || undefined;
+    if (startUrl) {
+      await this.permissions.ready();
+      if (!isStartUrl(startUrl) || isBlockedSite(startUrl, this.permissions.blockedSites())) return false;
+    }
+    const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
+    if (tab.id === undefined) return false;
+    const connection: PanelConnection = { tabId: tab.id, conversationId: null, sink: () => undefined };
+    try {
+      await this.handle(connection, {
+        type: 'send',
+        tabId: tab.id,
+        conversationId: null,
+        text: routine.prompt,
+        attachments: [],
+        context: [],
+        mode: 'ask',
+        model: null,
+        reasoning: 'none',
+      });
+    } finally {
+      connection.unsubscribe?.();
+      connection.unsubscribe = undefined;
+    }
+    return true;
+  }
+
   async handle(connection: PanelConnection, command: PanelCommand): Promise<void> {
     switch (command.type) {
       case 'subscribe':
@@ -733,6 +769,10 @@ export class RunManager {
       for (const c of await listConversations()) await this.#delete(c.id, false);
       await deleteEverything();
       await clearShortcuts();
+      await memoryStorage.set([]);
+      await routinesStorage.set([]);
+      await personasStorage.set({ activeId: null, items: [] });
+      await historyStorage.set([]);
       // The old conversations go first: with them still there and the upgrade record gone, a worker start in between
       // would run the move again.
       await deleteOldChats();
@@ -1003,8 +1043,64 @@ export class RunManager {
     call: ToolCallRequest,
     signal: AbortSignal,
   ): Promise<{ text: string; isError: boolean }> {
-    if (call.toolName !== 'save_file') return { text: `error: ${call.toolName} is not available.`, isError: true };
     const args = (call.input ?? {}) as Record<string, unknown>;
+    if (call.toolName === 'skill') {
+      const name = typeof args.name === 'string' ? args.name : '';
+      const skill = (await listShortcuts()).find(s => s.expose && s.name === name);
+      if (!skill) {
+        return {
+          text: `error NOT_FOUND (no skill loaded)\nThere is no skill named ${JSON.stringify(name)}.`,
+          isError: true,
+        };
+      }
+      return { text: `skill /${skill.name}\n\n${skill.text.slice(0, 20_000)}`, isError: false };
+    }
+    if (call.toolName === 'todo') {
+      const raw = Array.isArray(args.items) ? args.items : [];
+      const items = raw.slice(0, 40).flatMap(item => {
+        const rec = (item ?? {}) as Record<string, unknown>;
+        const text = typeof rec.text === 'string' ? rec.text.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+        if (!text) return [];
+        const status = rec.status === 'done' || rec.status === 'in_progress' ? rec.status : 'pending';
+        return [{ text, status }];
+      });
+      if (!items.length) {
+        return {
+          text: 'error INVALID_ARGUMENT (no task list set)\nSend at least one item with text and status.',
+          isError: true,
+        };
+      }
+      const done = items.filter(i => i.status === 'done').length;
+      const lines = items.map(
+        i => `- [${i.status === 'done' ? 'x' : i.status === 'in_progress' ? '~' : ' '}] ${i.text}`,
+      );
+      return { text: `todo · ${done}/${items.length} done\n${lines.join('\n')}`, isError: false };
+    }
+    if (call.toolName === 'remember') {
+      const existing = await memoryStorage.get();
+      const check = checkMemory(typeof args.text === 'string' ? args.text : '', existing);
+      if (!check.ok) return { text: `error INVALID_ARGUMENT (nothing saved)\n${check.reason}`, isError: true };
+      if (existing.some(n => n.text.toLowerCase() === check.text.toLowerCase())) {
+        return { text: `remember · already saved: ${check.text}`, isError: false };
+      }
+      const note = { id: newId(), text: check.text, createdAt: new Date().toISOString() };
+      await memoryStorage.set([...existing, note]);
+      return { text: `remember · saved: ${note.text}`, isError: false };
+    }
+    if (call.toolName === 'forget') {
+      const id = typeof args.id === 'string' ? args.id : '';
+      const existing = await memoryStorage.get();
+      const found = existing.find(n => n.id === id);
+      if (!found) {
+        return {
+          text: `error NOT_FOUND (nothing deleted)\nThere is no saved note with id ${JSON.stringify(id)}.`,
+          isError: true,
+        };
+      }
+      await memoryStorage.set(existing.filter(n => n.id !== id));
+      return { text: `forget · deleted: ${found.text}`, isError: false };
+    }
+    if (call.toolName !== 'save_file') return { text: `error: ${call.toolName} is not available.`, isError: true };
     const check = checkSave(args);
     if (!check.ok) return { text: `error INVALID_ARGUMENT (nothing saved)\n${check.reason}`, isError: true };
     const content = String(args.content);
@@ -1299,7 +1395,12 @@ export class RunManager {
         this.#modes.set(conversationId, conversation.mode);
         const session = await this.#openSession(conversationId);
         record.tabs = session.tabIds();
-        const tools = toolsForRun({ vision: model.profile.vision });
+        const skills = (await listShortcuts())
+          .filter(s => s.expose)
+          .map(s => ({ name: s.name, description: s.description.trim().slice(0, 200) }));
+        const memories = (await memoryStorage.get()).map(m => ({ id: m.id, text: m.text }));
+        const persona = activePersona(await personasStorage.get());
+        const tools = toolsForRun({ vision: model.profile.vision, skills });
         const loop = new AgentLoop({
           conversationId,
           runId,
@@ -1309,6 +1410,9 @@ export class RunManager {
             responseLanguage: settings.responseLanguage,
             tools: tools.map(t => t.name),
             customInstructions: settings.customInstructions,
+            skills,
+            memories,
+            persona: persona ? { name: persona.name, instructions: persona.instructions } : undefined,
           }),
           tools,
           mode: () => this.#modes.get(conversationId) ?? conversation.mode,

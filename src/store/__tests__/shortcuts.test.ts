@@ -51,6 +51,13 @@ describe('SKILL.md', () => {
     );
   });
 
+  it('lets the agent load a shortcut only when it is exposed', () => {
+    const skill: Shortcut = { ...full, expose: true };
+    expect(toSkillMd(skill)).toContain('disable-model-invocation: false');
+    expect(parseSkillMd(toSkillMd(skill))).toEqual(skill);
+    expect(parseSkillMd(toSkillMd(full))).not.toHaveProperty('expose');
+  });
+
   it('reads back what it writes', () => {
     expect(parseSkillMd(toSkillMd(full))).toEqual(full);
     const bare: Shortcut = { name: 'summary', description: '', text: 'Summarise this page.' };

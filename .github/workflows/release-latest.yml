@@ -1,0 +1,67 @@
+# Builds master and refreshes one rolling "latest" release, so the newest fork build can be installed without
+# cutting a versioned release. Upstream releases stay separate. It runs on every push to master and on demand.
+name: Latest build
+
+on:
+  push:
+    branches: [master]
+  workflow_run:
+    workflows: [Sync upstream]
+    types: [completed]
+  schedule:
+    # Daily at 04:17 UTC, after the upstream sync, so a new latest build is published every day.
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: latest-build
+  cancel-in-progress: true
+
+jobs:
+  release:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    steps:
+      # Actions are pinned to a commit, not a tag that could be moved.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          check-latest: true
+      # corepack runs the pnpm version pinned in package.json (packageManager).
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm zip
+      # Every build gets its own release and tag, marked latest once the asset is uploaded. Replacing an asset in one
+      # fixed release lets a download in progress mix the old digest with the new file, so an installer refuses it.
+      - name: Publish the latest build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          zip=$(ls dist-zip/*.zip)
+          short=${GITHUB_SHA::7}
+          tag="latest-${short}"
+          notes="Rolling build of master at $GITHUB_SHA on $(date -u +%Y-%m-%d)."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release delete "$tag" --yes --cleanup-tag
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Nanobrowser latest build ($short)" --notes "$notes" --draft
+          gh release upload "$tag" "$zip"
+          gh release edit "$tag" --draft=false --latest
+          # Keep the five newest rolling builds; remove older ones and the old mutable latest release.
+          gh release list --limit 100 --json tagName --jq '.[].tagName' \
+            | { grep '^latest-' || true; } | tail -n +6 \
+            | while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
+          if gh release view latest >/dev/null 2>&1; then
+            gh release delete latest --yes --cleanup-tag
+          fi

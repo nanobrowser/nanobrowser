@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { languageOptions, transcribeAudio, voiceModelsFor } from '../transcribe';
+import { languageOptions, listProviderVoiceModels, transcribeAudio, voiceModelsFor } from '../transcribe';
 
 const WAV = new Uint8Array([
   ...'RIFF'.split('').map(c => c.charCodeAt(0)),
@@ -21,11 +21,36 @@ function fakeFetch(answer: unknown) {
 }
 
 describe('voice models', () => {
-  it('are offered for OpenAI and Gemini only', () => {
+  it('are offered for OpenAI and Gemini, and discovered for OpenAI-compatible providers', async () => {
     expect(voiceModelsFor('openai').map(m => m.id)).toEqual(['gpt-transcribe']);
     expect(voiceModelsFor('gemini').map(m => m.id)).toEqual(['gemini-3.5-transcribe']);
     expect(voiceModelsFor('anthropic')).toEqual([]);
     expect(voiceModelsFor('openai-compatible')).toEqual([]);
+    const { fetch, requests } = fakeFetch({
+      data: [
+        { id: 'gpt-6.3-astra', input_modalities: ['text', 'audio'] },
+        { id: 'cx/transcribe', type: 'stt', display_name: 'Codex Transcription', input_modalities: ['audio'] },
+        { id: 'whisper-1' },
+        { id: 'custom-listener', type: 'transcription' },
+        { id: 'audio-only-model', input_modalities: ['audio'] },
+        { id: 'text-embedding-3-large' },
+      ],
+    });
+    const models = await listProviderVoiceModels(
+      { kind: 'openai-compatible', apiKey: 'sk-test', baseUrl: 'http://127.0.0.1:18082/v1/' },
+      fetch,
+    );
+    expect(models).toEqual([
+      { id: 'audio-only-model', label: 'audio-only-model' },
+      { id: 'custom-listener', label: 'custom-listener' },
+      { id: 'cx/transcribe', label: 'Codex Transcription' },
+      { id: 'whisper-1', label: 'whisper-1' },
+    ]);
+    expect(requests[0].url).toBe('http://127.0.0.1:18082/v1/models');
+    expect(new Headers(requests[0].init?.headers).get('authorization')).toBe('Bearer sk-test');
+    const noKey = fakeFetch({ data: [] });
+    await listProviderVoiceModels({ kind: 'openai-compatible', baseUrl: 'http://localhost:9000/v1' }, noKey.fetch);
+    expect(new Headers(noKey.requests[0].init?.headers).get('authorization')).toBeNull();
   });
 
   it('pass the language as each provider expects', () => {
@@ -40,6 +65,28 @@ describe('voice models', () => {
     // Not in Gemini's list: detected.
     expect(languageOptions('gemini', 'zh-TW')).toEqual({});
     expect(languageOptions('gemini', 'es-ES')).toEqual({});
+  });
+
+  it('send the recording to an OpenAI-compatible transcription endpoint', async () => {
+    const { fetch, requests } = fakeFetch({ text: ' Open the settings. ' });
+    const text = await transcribeAudio(
+      {
+        kind: 'openai-compatible',
+        modelName: 'cx/transcribe',
+        apiKey: '',
+        baseUrl: 'http://127.0.0.1:18082/v1',
+      },
+      WAV,
+      { language: 'en-US', fetch },
+    );
+    expect(text).toBe('Open the settings.');
+    expect(requests[0].url).toBe('http://127.0.0.1:18082/v1/audio/transcriptions');
+    expect(new Headers(requests[0].init?.headers).get('authorization')).toBe('Bearer not-needed');
+    const form = requests[0].init?.body as FormData;
+    expect(form.get('model')).toBe('cx/transcribe');
+    expect(form.get('language')).toBe('en');
+    expect(form.get('response_format')).toBe('json');
+    expect(form.getAll('timestamp_granularities[]')).toEqual([]);
   });
 
   it('send the recording to OpenAI’s transcription endpoint', async () => {
