@@ -2,10 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   bedrockProblem,
   bedrockRegion,
+  classifyVertexModel,
   createModel,
   openAICompatibleBaseUrl,
   parseBedrockKey,
+  parseVertexKey,
+  parseVertexTarget,
   redactingFetch,
+  vertexEndpoint,
+  vertexProblem,
 } from '../providers';
 import type { ModelSpec } from '../providers';
 import { streamTurn } from '../stream';
@@ -298,5 +303,275 @@ describe('helpers', () => {
 
   it("keeps OpenRouter's fixed address, whatever an older card stored", () => {
     expect(openAICompatibleBaseUrl('openrouter', 'https://example.com/v1')).toBe('https://openrouter.ai/api/v1');
+  });
+});
+
+async function makeServiceAccountJson(overrides: Record<string, unknown> = {}) {
+  const pair = await crypto.subtle.generateKey(
+    {
+      name: 'RSASSA-PKCS1-v1_5',
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: 'SHA-256',
+    },
+    true,
+    ['sign', 'verify'],
+  );
+  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+  let b64 = '';
+  for (let i = 0; i < pkcs8.length; i++) b64 += String.fromCharCode(pkcs8[i]!);
+  const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(b64)
+    .match(/.{1,64}/g)!
+    .join('\n')}\n-----END PRIVATE KEY-----\n`;
+  return JSON.stringify({
+    type: 'service_account',
+    project_id: 'my-gcp-project',
+    private_key_id: 'key-id-123456',
+    private_key: pem,
+    client_email: 'nanobrowser@my-gcp-project.iam.gserviceaccount.com',
+    token_uri: 'https://oauth2.googleapis.com/token',
+    ...overrides,
+  });
+}
+
+describe('Google Vertex AI', () => {
+  it('parses service account JSON, authorized user JSON, and API keys, and rejects invalid inputs', async () => {
+    const sa = await makeServiceAccountJson();
+    expect(parseVertexKey(sa)).toMatchObject({
+      kind: 'service_account',
+      projectId: 'my-gcp-project',
+      clientEmail: 'nanobrowser@my-gcp-project.iam.gserviceaccount.com',
+      tokenUri: 'https://oauth2.googleapis.com/token',
+    });
+
+    const adc = JSON.stringify({
+      type: 'authorized_user',
+      client_id: 'client-id',
+      client_secret: 'client-secret-1234',
+      refresh_token: 'refresh-token-1234',
+      quota_project_id: 'adc-project',
+    });
+    expect(parseVertexKey(adc)).toMatchObject({
+      kind: 'authorized_user',
+      projectId: 'adc-project',
+      clientId: 'client-id',
+    });
+
+    expect(parseVertexKey('vertex-express-key')).toEqual({ kind: 'api_key', apiKey: 'vertex-express-key' });
+    expect(parseVertexKey('{bad json').kind).toBe('invalid');
+    expect(parseVertexKey(await makeServiceAccountJson({ token_uri: 'https://evil.example/token' })).kind).toBe(
+      'invalid',
+    );
+    expect(vertexProblem('global', '')).toMatch(/^Google Vertex AI needs/);
+    expect(vertexProblem('evil.example#', sa)).toMatch(/^The Vertex AI location/);
+    expect(
+      vertexProblem(
+        'global',
+        JSON.stringify({
+          type: 'authorized_user',
+          client_id: 'id',
+          client_secret: 'secret',
+          refresh_token: 'refresh',
+        }),
+      ),
+    ).toMatch(/project ID/);
+    expect(vertexProblem('my-proj/us-central1', adc)).toBeUndefined();
+  });
+
+  it('parses locations, project/location overrides, and Vertex URLs safely', () => {
+    expect(parseVertexTarget(undefined, 'p1')).toEqual({ location: 'global', projectId: 'p1' });
+    expect(parseVertexTarget('us-central1', 'p1')).toEqual({ location: 'us-central1', projectId: 'p1' });
+    expect(parseVertexTarget('other-proj/europe-west4', 'p1')).toEqual({
+      location: 'europe-west4',
+      projectId: 'other-proj',
+    });
+    expect(parseVertexTarget('https://us-east5-aiplatform.googleapis.com', 'p1')).toEqual({
+      location: 'us-east5',
+      projectId: 'p1',
+    });
+    expect(parseVertexTarget('https://aiplatform.googleapis.com/v1/projects/p2/locations/global', 'p1')).toEqual({
+      location: 'global',
+      projectId: 'p2',
+    });
+    expect(vertexEndpoint('global')).toBe('https://aiplatform.googleapis.com');
+    expect(vertexEndpoint('us')).toBe('https://aiplatform.us.rep.googleapis.com');
+    expect(vertexEndpoint('us-central1')).toBe('https://us-central1-aiplatform.googleapis.com');
+    for (const bad of [
+      'evil.example',
+      'https://aiplatform.googleapis.com.evil.example',
+      'p1/global/extra',
+      'a..b/global',
+    ]) {
+      expect(parseVertexTarget(bad, 'p1')).toBeUndefined();
+    }
+  });
+
+  it('routes Gemini, Anthropic Claude, and MaaS models on Vertex AI', () => {
+    expect(classifyVertexModel('gemini-4-hydrogen')).toEqual({
+      family: 'gemini',
+      modelId: 'gemini-4-hydrogen',
+      isFullResource: false,
+    });
+    expect(classifyVertexModel('publishers/google/models/gemini-3.8-flash')).toEqual({
+      family: 'gemini',
+      modelId: 'gemini-3.8-flash',
+      isFullResource: false,
+    });
+    expect(classifyVertexModel('projects/p/locations/us-central1/endpoints/123')).toEqual({
+      family: 'gemini',
+      modelId: 'projects/p/locations/us-central1/endpoints/123',
+      isFullResource: true,
+    });
+    expect(classifyVertexModel('claude-sonnet-4-6')).toEqual({ family: 'anthropic', modelId: 'claude-sonnet-4-6' });
+    expect(classifyVertexModel('meta/llama-3.3-70b-instruct-maas')).toEqual({
+      family: 'openai-maas',
+      modelId: 'meta/llama-3.3-70b-instruct-maas',
+    });
+  });
+
+  it('service account JSON: signs an RS256 JWT, exchanges for Bearer token, caches it, and calls Vertex Gemini', async () => {
+    const sa = await makeServiceAccountJson();
+    const calls: Captured[] = [];
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const headers = new Headers(init?.headers);
+      if (url === 'https://oauth2.googleapis.com/token') {
+        calls.push({ url, headers, body: { form: String(init?.body ?? '') } });
+        return Response.json({ access_token: 'ya29.test-access-token-123456', expires_in: 3600 });
+      }
+      calls.push({
+        url,
+        headers,
+        body: typeof init?.body === 'string' ? JSON.parse(init.body) : {},
+      });
+      return new Response(JSON.stringify({ error: { message: 'captured' } }), {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof globalThis.fetch;
+
+    const chat = createModel(
+      { kind: 'vertex', modelName: 'gemini-4-hydrogen', apiKey: sa, baseUrl: 'global' },
+      { fetch },
+    );
+    await streamTurn({ chat, system: 'S', messages: [{ role: 'user', content: 'hi' }], tools, reasoning: 'low' });
+    await streamTurn({
+      chat,
+      system: 'S',
+      messages: [{ role: 'user', content: 'hi again' }],
+      tools,
+      reasoning: 'high',
+    });
+
+    // Token endpoint called once across both turns (cached per fetch), then two Vertex Gemini calls.
+    expect(calls).toHaveLength(3);
+    expect(calls[0]!.url).toBe('https://oauth2.googleapis.com/token');
+    const form = new URLSearchParams(String(calls[0]!.body.form));
+    expect(form.get('grant_type')).toBe('urn:ietf:params:oauth:grant-type:jwt-bearer');
+    const jwtParts = (form.get('assertion') ?? '').split('.');
+    expect(jwtParts).toHaveLength(3);
+    expect(JSON.parse(atob(jwtParts[0]!.replace(/-/g, '+').replace(/_/g, '/')))).toMatchObject({
+      alg: 'RS256',
+      kid: 'key-id-123456',
+    });
+    expect(JSON.parse(atob(jwtParts[1]!.replace(/-/g, '+').replace(/_/g, '/')))).toMatchObject({
+      iss: 'nanobrowser@my-gcp-project.iam.gserviceaccount.com',
+      scope: 'https://www.googleapis.com/auth/cloud-platform',
+    });
+
+    expect(calls[1]!.url).toBe(
+      'https://aiplatform.googleapis.com/v1/projects/my-gcp-project/locations/global/publishers/google/models/gemini-4-hydrogen:streamGenerateContent?alt=sse',
+    );
+    expect(calls[1]!.headers.get('authorization')).toBe('Bearer ya29.test-access-token-123456');
+    expect(calls[1]!.headers.get('x-goog-api-key')).toBeNull();
+    expect(calls[1]!.body.generationConfig).toMatchObject({ thinkingConfig: { thinkingLevel: 'low' } });
+    expect(calls[2]!.body.generationConfig).toMatchObject({ thinkingConfig: { thinkingLevel: 'high' } });
+  });
+
+  it('Vertex Anthropic and MaaS models route to streamRawPredict and endpoints/openapi with Bearer auth', async () => {
+    const adc = JSON.stringify({
+      type: 'authorized_user',
+      client_id: 'cid',
+      client_secret: 'csecret-12345',
+      refresh_token: 'rtoken-12345',
+      quota_project_id: 'adc-proj',
+    });
+    const urls: string[] = [];
+    const bodies: Array<Record<string, unknown>> = [];
+    const auths: Array<string | null> = [];
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === 'https://oauth2.googleapis.com/token') {
+        return Response.json({ access_token: 'ya29.adc-token-123456', expires_in: 3600 });
+      }
+      urls.push(url);
+      auths.push(new Headers(init?.headers).get('authorization'));
+      bodies.push(typeof init?.body === 'string' ? JSON.parse(init.body) : {});
+      return new Response(JSON.stringify({ error: { message: 'captured' } }), { status: 400 });
+    }) as unknown as typeof globalThis.fetch;
+
+    await streamTurn({
+      chat: createModel(
+        { kind: 'vertex', modelName: 'claude-sonnet-4-6', apiKey: adc, baseUrl: 'us-east5' },
+        { fetch },
+      ),
+      system: 'S',
+      messages: [{ role: 'user', content: 'hi' }],
+      tools,
+    });
+    await streamTurn({
+      chat: createModel(
+        { kind: 'vertex', modelName: 'meta/llama-3.3-70b-instruct-maas', apiKey: adc, baseUrl: 'us-central1' },
+        { fetch },
+      ),
+      system: 'S',
+      messages: [{ role: 'user', content: 'hi' }],
+      tools,
+    });
+
+    expect(urls[0]).toBe(
+      'https://us-east5-aiplatform.googleapis.com/v1/projects/adc-proj/locations/us-east5/publishers/anthropic/models/claude-sonnet-4-6:streamRawPredict',
+    );
+    expect(bodies[0]).toMatchObject({ anthropic_version: 'vertex-2023-10-16' });
+    expect(bodies[0]).not.toHaveProperty('model');
+    expect(auths[0]).toBe('Bearer ya29.adc-token-123456');
+
+    expect(urls[1]).toBe(
+      'https://us-central1-aiplatform.googleapis.com/v1/projects/adc-proj/locations/us-central1/endpoints/openapi/chat/completions',
+    );
+    expect(bodies[1]).toMatchObject({ model: 'meta/llama-3.3-70b-instruct-maas' });
+    expect(auths[1]).toBe('Bearer ya29.adc-token-123456');
+  });
+
+  it('Vertex Express API key sends x-goog-api-key to publishers/google without OAuth exchange', async () => {
+    const r = await capture({ kind: 'vertex', modelName: 'gemini-3.8-flash', apiKey: 'AQ.vertex-express-key' });
+    expect(r.url).toBe(
+      'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-3.8-flash:streamGenerateContent?alt=sse',
+    );
+    expect(r.headers.get('x-goog-api-key')).toBe('AQ.vertex-express-key');
+  });
+
+  it('redacts Vertex secrets and OAuth access tokens from refused responses', async () => {
+    const sa = await makeServiceAccountJson();
+    const token = 'ya29.secret-bearer-token-999999';
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === 'https://oauth2.googleapis.com/token') {
+        return Response.json({ access_token: token, expires_in: 3600 });
+      }
+      return new Response(JSON.stringify({ error: { message: `bad token ${token}` } }), {
+        status: 403,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof globalThis.fetch;
+
+    const result = await streamTurn({
+      chat: createModel({ kind: 'vertex', modelName: 'gemini-4-hydrogen', apiKey: sa }, { fetch }),
+      system: 'S',
+      messages: [{ role: 'user', content: 'hi' }],
+      tools,
+      retry: { attempts: 1, baseMs: 0, maxMs: 0 },
+    });
+    expect(result.error?.message).toContain('[redacted]');
+    expect(result.error?.message).not.toContain(token);
   });
 });

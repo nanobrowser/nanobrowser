@@ -3,7 +3,7 @@
 // src/llm from this page; settings are written through chrome.storage, with no worker command.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { listModels, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW } from '@src/llm';
+import { listModels, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW, parseVertexKey } from '@src/llm';
 import type { ConnectionResult, ModelList, ProviderKind } from '@src/llm';
 import type { ReasoningEffort } from '@src/llm/catalogue';
 import {
@@ -47,6 +47,7 @@ export const KINDS: KindInfo[] = [
   { kind: 'gemini', label: 'Google Gemini', needsKey: true, keyUrl: 'https://aistudio.google.com/apikey' },
   { kind: 'openrouter', label: 'OpenRouter', needsKey: true },
   { kind: 'bedrock', label: 'AWS Bedrock', needsKey: true, baseUrl: 'us-east-1' },
+  { kind: 'vertex', label: 'Google Vertex AI', needsKey: true, baseUrl: 'global' },
   { kind: 'ollama', label: 'Ollama', needsKey: false, baseUrl: 'http://localhost:11434' },
   { kind: 'lmstudio', label: 'LM Studio', needsKey: false, baseUrl: 'http://localhost:1234' },
   { kind: 'openai-compatible', label: 'OpenAI-compatible', needsKey: false, baseUrl: '' },
@@ -81,11 +82,11 @@ const PRESETS: Array<{ id: string; label: string; baseUrl: string; keyUrl: strin
 ];
 
 /**
- * The Add a provider list: the vendors' own APIs (OpenAI, Anthropic, Google Gemini, then AWS Bedrock), with the
- * presets among them as providers of their own, then OpenRouter, the local servers and any other OpenAI-compatible
- * endpoint.
+ * The Add a provider list: the vendors' own APIs (OpenAI, Anthropic, Google Gemini, AWS Bedrock, Google Vertex AI),
+ * with the presets among them as providers of their own, then OpenRouter, the local servers and any other
+ * OpenAI-compatible endpoint.
  */
-const VENDORS: ProviderKind[] = ['openai', 'anthropic', 'gemini', 'bedrock'];
+const VENDORS: ProviderKind[] = ['openai', 'anthropic', 'gemini', 'bedrock', 'vertex'];
 const CHOICES: Array<{ value: string; label: string }> = [
   ...VENDORS.map(kind => ({ value: kind, label: kindInfo(kind).label })),
   ...PRESETS.map(p => ({ value: p.id, label: p.label })),
@@ -417,6 +418,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
   const [showAll, setShowAll] = useState(false);
   const [listing, setListing] = useState(false);
   const [listError, setListError] = useState<{ message: string; originRefused: boolean } | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   // Counts the lists asked for, so only the latest one's answer is shown.
   const listAsked = useRef(0);
   const [testingModels, setTestingModels] = useState<ReadonlySet<string>>(new Set());
@@ -507,6 +509,33 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
     return r && !(r.ok && r.toolCalling) ? [{ name: m.name, result: r }] : [];
   });
 
+  const saveKey = (value: string) => {
+    setUploadError(null);
+    return void keysStorage
+      .set(k => ({ ...k, [provider.id]: value }))
+      .then(() => {
+        // An OpenAI-compatible endpoint lists only once it has an address.
+        if (provider.kind !== 'openai-compatible' || provider.baseUrl) void fetchModels(value);
+        runTests(
+          provider.models.map(m => m.name),
+          'add',
+        );
+      });
+  };
+
+  const urlFieldLabel =
+    provider.kind === 'bedrock'
+      ? t('models.region')
+      : provider.kind === 'vertex'
+        ? t('models.location')
+        : t('models.baseUrl');
+  const urlPlaceholder =
+    provider.kind === 'bedrock'
+      ? 'us-east-1'
+      : provider.kind === 'vertex'
+        ? 'global'
+        : info.baseUrl || 'http://localhost:8000/v1';
+
   return (
     <li className="flex flex-col gap-3 py-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -544,39 +573,33 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
             <KeyField
               label={keyLabel}
               saved={key}
-              onSave={value =>
-                void keysStorage
-                  .set(k => ({ ...k, [provider.id]: value }))
-                  .then(() => {
-                    // An OpenAI-compatible endpoint lists only once it has an address.
-                    if (provider.kind !== 'openai-compatible' || provider.baseUrl) void fetchModels(value);
-                    runTests(
-                      provider.models.map(m => m.name),
-                      'add',
-                    );
-                  })
-              }
+              onSave={saveKey}
               onClear={() => {
                 // A list still running for the old key is dropped, and its refusal goes with it.
                 listAsked.current++;
                 setListing(false);
                 setListError(null);
+                setUploadError(null);
                 void keysStorage.set(({ [provider.id]: _cleared, ...rest }) => rest);
               }}
             />
+            {provider.kind === 'vertex' && !key ? (
+              <JsonCredentialsUpload onLoad={saveKey} onError={msg => setUploadError(msg)} />
+            ) : null}
             {provider.kind === 'bedrock' ? (
               <span className="text-sm text-nb-muted">{t('models.bedrockKey')}</span>
             ) : null}
+            {provider.kind === 'vertex' ? <span className="text-sm text-nb-muted">{t('models.vertexKey')}</span> : null}
             {keyUrl && !key ? <KeyLink href={keyUrl} /> : null}
           </Line>
         ) : null}
-        {local || provider.kind === 'bedrock' ? (
-          <Line label={provider.kind === 'bedrock' ? t('models.region') : t('models.baseUrl')}>
+        {local || provider.kind === 'bedrock' || provider.kind === 'vertex' ? (
+          <Line label={urlFieldLabel}>
             <Input
-              aria-label={provider.kind === 'bedrock' ? t('models.region') : t('models.baseUrl')}
+              aria-label={urlFieldLabel}
               className="w-full sm:max-w-sm"
               value={provider.baseUrl ?? ''}
-              placeholder={provider.kind === 'bedrock' ? 'us-east-1' : info.baseUrl || 'http://localhost:8000/v1'}
+              placeholder={urlPlaceholder}
               onChange={e => {
                 const baseUrl = e.target.value;
                 void providersStorage.set(list => list.map(p => (p.id === provider.id ? withBaseUrl(p, baseUrl) : p)));
@@ -643,6 +666,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
           ) : null}
         </Line>
       </div>
+      {uploadError ? <Notice tone="error">{uploadError}</Notice> : null}
       {listError ? (
         listError.originRefused ? (
           <OriginFix kind={provider.kind} />
@@ -921,6 +945,44 @@ export function ListedCount({
         </button>
       ) : null}
     </span>
+  );
+}
+
+/** Picks a Google Cloud credentials JSON file from disk and passes valid JSON text to `onLoad`. */
+export function JsonCredentialsUpload({
+  onLoad,
+  onError,
+}: {
+  onLoad: (json: string) => void;
+  onError: (message: string) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        onChange={e => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file) return;
+          void file.text().then(text => {
+            const trimmed = text.trim();
+            const parsed = parseVertexKey(trimmed);
+            if (parsed.kind !== 'service_account' && parsed.kind !== 'authorized_user') {
+              onError(parsed.kind === 'invalid' ? parsed.error : t('models.uploadJsonInvalid'));
+              return;
+            }
+            onLoad(trimmed);
+          });
+        }}
+      />
+      <Button type="button" className="self-start" onClick={() => inputRef.current?.click()}>
+        {t('models.uploadJson')}
+      </Button>
+    </>
   );
 }
 

@@ -121,6 +121,16 @@ const MATRIX: Array<[ProviderKind, string, string | null, ReasoningSupport | und
   ['gemini', 'gemini-3.8-flash-preview-tts', 'gemini-media', 'none', NOTHING],
   ['gemini', 'gemini-3.1-flash-image', 'gemini-media', 'none', NOTHING],
   ['gemini', 'gemini-9-ultra', 'gemini-family', 'always', ALWAYS],
+  // Vertex AI (Gemini 4, Gemini 3, Anthropic @-dated IDs)
+  ['vertex', 'gemini-4-hydrogen', 'gemini-4', 'always', ALWAYS],
+  ['vertex', 'gemini-4-neon', 'gemini-4', 'always', ALWAYS],
+  ['vertex', 'gemini-4-argon', 'gemini-4', 'always', ALWAYS],
+  ['vertex', 'gemini-4-carbon', 'gemini-4', 'always', ALWAYS],
+  ['vertex', 'gemini-3.8-flash', 'gemini-flash-3-7-plus', 'always', ALWAYS],
+  ['vertex', 'gemini-3.1-pro-preview-customtools', 'gemini-3-pro', 'always', ALWAYS],
+  ['vertex', 'gemini-3.1-flash-lite', 'gemini-3', 'optional', ALL],
+  ['vertex', 'claude-haiku-4-5@20251001', 'claude-4', 'optional', ALL],
+  ['vertex', 'claude-sonnet-4-6', 'claude-4-6-plus', 'optional', ALL],
   // xAI
   ['openai-compatible', 'grok-4.3', 'grok-4-3', 'optional', ALL],
   ['openai-compatible', 'grok-4.6', 'grok-4-5-to-7', 'always', ALWAYS],

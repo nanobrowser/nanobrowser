@@ -643,6 +643,65 @@ describe('listModels over the recorded lists', () => {
   it('Ollama: hides an embedding model by its name', async () => {
     expect(await list('ollama')).toEqual({ models: ['qwen3.8:27b-mlx'], hidden: ['nomic-embed-text:latest'] });
   });
+
+  it('Vertex AI: lists curated newest models merged with live publisherModels, and falls back when listing is forbidden', async () => {
+    const pair = await crypto.subtle.generateKey(
+      {
+        name: 'RSASSA-PKCS1-v1_5',
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: 'SHA-256',
+      },
+      true,
+      ['sign', 'verify'],
+    );
+    const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+    let b64 = '';
+    for (let i = 0; i < pkcs8.length; i++) b64 += String.fromCharCode(pkcs8[i]!);
+    const sa = JSON.stringify({
+      type: 'service_account',
+      project_id: 'my-proj',
+      private_key: `-----BEGIN PRIVATE KEY-----\n${btoa(b64)}\n-----END PRIVATE KEY-----\n`,
+      client_email: 'sa@my-proj.iam.gserviceaccount.com',
+    });
+
+    const okFetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === 'https://oauth2.googleapis.com/token') {
+        return Response.json({ access_token: 'ya29.list-token', expires_in: 3600 });
+      }
+      return Response.json({
+        publisherModels: [
+          { name: 'publishers/google/models/gemini-4-hydrogen' },
+          { name: 'publishers/google/models/gemini-4-extra' },
+          { name: 'publishers/google/models/gemini-3-pro-image' },
+        ],
+      });
+    }) as unknown as typeof globalThis.fetch;
+
+    const listed = await listModels({ kind: 'vertex', apiKey: sa, baseUrl: 'global' }, okFetch);
+    expect(listed.models[0]).toBe('gemini-4-hydrogen');
+    expect(listed.models).toContain('gemini-4-extra');
+    expect(listed.hidden).toContain('gemini-3-pro-image');
+
+    // Restricted service account: OAuth succeeds, publishers/google/models returns 403 -> curated list still returned.
+    const restrictedFetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === 'https://oauth2.googleapis.com/token') {
+        return Response.json({ access_token: 'ya29.restricted-token', expires_in: 3600 });
+      }
+      return Response.json({ error: { message: 'Permission denied' } }, { status: 403 });
+    }) as unknown as typeof globalThis.fetch;
+    const curated = await listModels({ kind: 'vertex', apiKey: sa, baseUrl: 'global' }, restrictedFetch);
+    expect(curated.models).toContain('gemini-4-hydrogen');
+    expect(curated.models).toContain('claude-sonnet-4-6');
+
+    // Bad credentials at OAuth token endpoint throw immediately.
+    const badAuthFetch = vi.fn(async () =>
+      Response.json({ error: 'invalid_grant', error_description: 'Invalid JWT Signature.' }, { status: 400 }),
+    ) as unknown as typeof globalThis.fetch;
+    await expect(listModels({ kind: 'vertex', apiKey: sa, baseUrl: 'global' }, badAuthFetch)).rejects.toThrow(
+      /Invalid JWT Signature/,
+    );
+  });
 });
 
 describe('NOT_CHAT', () => {

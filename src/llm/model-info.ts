@@ -105,6 +105,7 @@ export async function readModelInfo(
   let record: Json | null = null;
   switch (kind) {
     case 'openai':
+    case 'vertex':
       return null;
     case 'bedrock': {
       // The list of foundation models, which listing models already reads, says what each model takes in. A profile

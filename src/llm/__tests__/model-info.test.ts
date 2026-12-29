@@ -181,9 +181,10 @@ describe('readModelInfo', () => {
     expect((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe('https://api.moonshot.ai/v1/models');
   });
 
-  it('reads nothing for OpenAI, a failed request or a missing model', async () => {
+  it('reads nothing for OpenAI, Vertex AI, a failed request or a missing model', async () => {
     const fetch = answer({});
     expect(await readModelInfo({ kind: 'openai', modelName: 'gpt-5.5', apiKey: 'k' }, fetch)).toBeNull();
+    expect(await readModelInfo({ kind: 'vertex', modelName: 'gemini-4-hydrogen', apiKey: 'k' }, fetch)).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
     expect(await readModelInfo({ kind: 'gemini', modelName: 'x', apiKey: 'k' }, answer({}, false))).toBeNull();
     expect(await readModelInfo({ kind: 'openrouter', modelName: 'a/b', apiKey: 'k' }, answer({ data: [] }))).toBeNull();

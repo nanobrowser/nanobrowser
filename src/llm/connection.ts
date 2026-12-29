@@ -10,7 +10,12 @@ import {
   DEFAULT_BASE_URLS,
   openAICompatibleBaseUrl,
   parseBedrockKey,
+  parseVertexKey,
+  parseVertexTarget,
   redactingFetch,
+  redactSecretsFetch,
+  vertexAuthHeaders,
+  vertexEndpoint,
 } from './providers';
 import type { CreateModelOptions, ModelSpec, ProviderKind } from './providers';
 import { isOriginRefused } from './errors';
@@ -66,10 +71,10 @@ const PROBE_TOOL = {
 
 /**
  * The kinds the effort probe runs on: the chat-completions kinds, whose servers may take or refuse the field, and
- * Bedrock, where the vendor's row describes the model at its vendor while Bedrock and the SDK decide what reaches it.
- * On the Anthropic, OpenAI and Gemini cards the model's API or the SDK answers instead.
+ * Bedrock and Vertex AI, where the vendor's row describes the model at its vendor while the cloud API and SDK decide
+ * what reaches it. On the Anthropic, OpenAI and Gemini cards the model's API or the SDK answers instead.
  */
-const EFFORT_PROBE_KINDS: readonly ProviderKind[] = [...CHAT_COMPLETIONS_KINDS, 'bedrock'];
+const EFFORT_PROBE_KINDS: readonly ProviderKind[] = [...CHAT_COMPLETIONS_KINDS, 'bedrock', 'vertex'];
 
 /**
  * Sends one request with one tool and checks that the reply is a call to it; then the probes, each one short request
@@ -304,6 +309,83 @@ async function bedrockEntries(
   return entries;
 }
 
+/**
+ * Curated Vertex AI models (newest first), matching Vertex AI's Gemini and Anthropic publisher IDs. Merged with any
+ * live models returned by `publishers/google/models`, so restricted service accounts that cannot list publisher models
+ * still see the current models once authentication succeeds.
+ */
+const VERTEX_MODELS: readonly string[] = [
+  'gemini-4-hydrogen',
+  'gemini-4-neon',
+  'gemini-4-argon',
+  'gemini-4-carbon',
+  'gemini-3.8-flash',
+  'gemini-3.7-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-pro-preview',
+  'gemini-3.1-pro-preview-customtools',
+  'gemini-3.1-flash-lite',
+  'gemini-3-flash-preview',
+  'gemini-3-pro-preview',
+  'gemini-2.5-pro',
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'claude-opus-4-6',
+  'claude-sonnet-4-6',
+  'claude-haiku-4-5@20251001',
+];
+
+async function vertexEntries(
+  spec: Pick<ModelSpec, 'apiKey' | 'baseUrl'>,
+  fetchFn: typeof fetch,
+): Promise<Array<[string, ListEntry]>> {
+  const { headers, token } = await vertexAuthHeaders(spec, fetchFn);
+  const creds = parseVertexKey(spec.apiKey);
+  const jsonProjectId =
+    creds.kind === 'service_account' || creds.kind === 'authorized_user' ? creds.projectId : undefined;
+  const target = parseVertexTarget(spec.baseUrl, jsonProjectId)!;
+  const origin = vertexEndpoint(target.location);
+  const url = `${origin}/v1beta1/publishers/google/models?pageSize=200`;
+  const send = redactSecretsFetch(() => [token, spec.apiKey], fetchFn);
+  let response: Response;
+  try {
+    response = await send(url, { headers });
+  } catch (error) {
+    throw Object.assign(new Error(`Could not reach ${new URL(origin).host}`), {
+      originRefused: isOriginRefused(error),
+    });
+  }
+  const seen = new Set<string>(VERTEX_MODELS);
+  const entries: Array<[string, ListEntry]> = VERTEX_MODELS.map(id => [id, {}]);
+  if (response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      publisherModels?: ListEntry[];
+      models?: ListEntry[];
+    } | null;
+    const listed = body?.publisherModels ?? body?.models ?? [];
+    for (const m of listed) {
+      const id = String(m.name ?? '')
+        .replace(/^publishers\/google\/models\//, '')
+        .replace(/^models\//, '');
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      entries.push([id, m]);
+    }
+    return entries;
+  }
+  if (creds.kind !== 'api_key' && (response.status === 403 || response.status === 404)) {
+    return entries;
+  }
+  const body = (await response.json().catch(() => null)) as { error?: { message?: unknown } } | null;
+  const reason = typeof body?.error?.message === 'string' ? body.error.message : response.statusText;
+  throw Object.assign(new Error(`${response.status} ${reason}`.trim()), {
+    status: response.status,
+    originRefused: false,
+  });
+}
+
 /** The models a provider lists, split into the likely and the hidden. Throws with the server's message when the request fails. */
 export async function listModels(
   spec: Pick<ModelSpec, 'kind' | 'apiKey' | 'baseUrl'>,
@@ -363,6 +445,10 @@ export async function listModels(
     }
     case 'bedrock': {
       entries = await bedrockEntries(spec, fetchFn);
+      break;
+    }
+    case 'vertex': {
+      entries = await vertexEntries(spec, fetchFn);
       break;
     }
     default: {
