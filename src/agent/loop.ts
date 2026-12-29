@@ -68,6 +68,8 @@ export interface LoopOptions {
   signal: AbortSignal;
   emit: (event: AgentEvent) => void;
   turnCap: number;
+  /** Fast finish check (a decision model): when `shouldFinish` says yes, the turn offers only `done`. */
+  finishCheck?: { shouldFinish: (state: string) => Promise<boolean> };
   /** The conversation's mode, for the page header; only the user changes it. */
   mode?: () => PermissionMode;
   now?: () => Date;
@@ -801,7 +803,15 @@ export class AgentLoop {
         if (check.stop) return this.#end({ status: 'failed', outcome: 'failed', reason: check.stop, cause: 'context' });
         this.#turns++;
         emit({ type: 'turn_start', turn: this.#turns });
-        const sent = check.request ?? request;
+        let sent = check.request ?? request;
+        // Fast finish check: once a tool result exists and nothing is unverified, ask whether the task is finished. A
+        // confident yes offers only `done`, so the next turn writes the answer instead of more tool calls.
+        if (this.options.finishCheck && this.#turns > 0 && !this.#debt.some(d => d.state === 'open')) {
+          const state = await this.#jevState();
+          if (state && (await this.options.finishCheck.shouldFinish(state).catch(() => false))) {
+            sent = { ...sent, tools: [DONE_TOOL] };
+          }
+        }
         const reply = await this.#stream(sent);
         emit({ type: 'turn_end', turn: this.#turns });
         if (reply === 'aborted') return this.#end({ status: 'stopped' });
@@ -872,6 +882,27 @@ export class AgentLoop {
       const entry = await this.writer.userMessage(text);
       this.options.emit({ type: 'message_end', entry: { kind: 'user', id: entry.id, text, at: entry.at } });
     }
+  }
+
+  /** The user's task and the newest tool result, as the finish check's state; null when there is no tool result yet. */
+  async #jevState(): Promise<string | null> {
+    const branch = await activeBranch(this.options.conversationId);
+    let task = '';
+    let evidence = '';
+    for (const e of branch) {
+      if (e.type !== 'message') continue;
+      if (e.message.role === 'user' && !e.appOwned) {
+        task = e.message.parts
+          .filter((p): p is { type: 'text'; text: string } => p.type === 'text' && !p.attached)
+          .map(p => p.text)
+          .join(' ');
+      } else if (e.message.role === 'tool') {
+        const parts = e.message.parts.filter(p => p.type === 'tool-result');
+        if (parts.length) evidence = parts.map(p => (p.type === 'tool-result' ? p.text : '')).join('\n');
+      }
+    }
+    if (!task.trim() || !evidence.trim()) return null;
+    return `User task: ${task}\n\nNewest tool result:\n${evidence}`;
   }
 
   /** One model call; the reply is written when its stream ends, partial text kept on Stop. */

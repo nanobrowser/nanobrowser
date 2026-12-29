@@ -469,5 +469,8 @@
   "models.noReasoning": "不推理",
   "notice.reasoningDropped": "此模型不接受推理設定；將不使用該設定繼續。",
   "notice.imagesDropped": "此模型不接受圖片；將不使用圖片繼續。",
-  "notice.stopped": "已停止 · 接下來要 Nanobrowser 做什麼？"
+  "notice.stopped": "已停止 · 接下來要 Nanobrowser 做什麼？",
+  "general.decisionModel": "快速決策模型",
+  "general.decisionModelHint": "一個成本較低的模型，在每一步後檢查任務是否已完成。如果它回答是，代理程式會直接回答而不再執行動作。開啟 Jev 快速模式時優先使用 Jev。",
+  "general.decisionModelNone": "無"
 }

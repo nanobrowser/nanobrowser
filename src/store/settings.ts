@@ -38,6 +38,8 @@ export interface Settings {
   analyticsStats: boolean;
   /** A glowing border on the pages a working run acts on. */
   pageBorder: boolean;
+  /** A cheap configured model for the finish check; null when none is chosen. */
+  decisionModel: ModelRef | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -57,6 +59,7 @@ export const DEFAULT_SETTINGS: Settings = {
   analyticsPing: true,
   analyticsStats: true,
   pageBorder: true,
+  decisionModel: null,
 };
 
 /** Stored settings over the defaults, so a field added later has its default. */
