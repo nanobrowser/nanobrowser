@@ -22,6 +22,7 @@ import { attachmentBytes, attachmentParts, readAttachment } from './attachments'
 import { learnFrom, turnEffort } from './run';
 import type { ResolvedModel } from './run';
 import { allTools, DONE_TOOL, kindOf, PAGE_ACTIONS } from './tools';
+import { describeAction } from './describe';
 import type { AgentTool, ToolKind } from './tools';
 
 /** Every tool result is capped; a cut keeps a boundary's end marker. */
@@ -68,6 +69,8 @@ export interface LoopOptions {
   signal: AbortSignal;
   emit: (event: AgentEvent) => void;
   turnCap: number;
+  /** Dry run: page actions are not dispatched; the model gets a preview line for each. */
+  dryRun?: boolean;
   /** The conversation's mode, for the page header; only the user changes it. */
   mode?: () => PermissionMode;
   now?: () => Date;
@@ -1083,7 +1086,15 @@ export class AgentLoop {
     // The intent record is on disk before anything is dispatched.
     await this.writer.intent(call.toolCallId, call.toolName, args);
     let outcome: CallOutcome;
-    if (call.toolName === 'done') {
+    if (this.options.dryRun && (kind === 'mutate' || kind === 'state')) {
+      // Dry run: nothing is dispatched; the model explains the planned step instead.
+      outcome = {
+        call,
+        kind,
+        text: `dry run: nothing was dispatched. Planned step: ${describeAction(call.toolName, args)}. This is a preview for the user: explain the plan and call done with outcome "partial". Do not claim anything was changed.`,
+        isError: false,
+      };
+    } else if (call.toolName === 'done') {
       outcome = await this.#judgeDone(call, kind, args);
     } else if (call.toolName === 'upload') {
       // The model names attached files by id; the wrapper turns them into bytes for the layer.
