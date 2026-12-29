@@ -45,6 +45,7 @@
   "models.addModel": "新增模型",
   "models.addHint": "點擊「新增」儲存這個模型。",
   "models.modelNamePlaceholder": "模型名稱",
+  "models.pickListed": "選擇列出的模型",
   "models.fetchModels": "列出模型",
   "models.listed": "已列出 {count} 個模型",
   "models.listedOf": "已列出 {count} / {total} 個模型",

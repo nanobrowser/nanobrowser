@@ -500,6 +500,8 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
 
   // The base URL as it was when its field was entered, to test again on leaving it changed.
   const urlAtFocus = useRef<string | null>(null);
+  // What the last list offers in the picker: the likely models, or all of them after "Show all".
+  const listedChoices = showAll ? [...listed.models, ...listed.hidden] : listed.models;
 
   const keyLabel = needsKey(provider) ? t('models.apiKey') : t('models.apiKeyOptional');
   const problems = provider.models.flatMap(m => {
@@ -614,7 +616,6 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
             <Input
               aria-label={t('models.addModel')}
               className="w-48"
-              list={`models-${provider.id}`}
               value={newModel}
               placeholder={t('models.modelNamePlaceholder')}
               onChange={e => setNewModel(e.target.value)}
@@ -622,12 +623,22 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
                 if (e.key === 'Enter') void addModel(newModel);
               }}
             />
-            <datalist id={`models-${provider.id}`}>
-              {(showAll ? [...listed.models, ...listed.hidden] : listed.models).map(n => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
             <Button onClick={() => void addModel(newModel)}>{t('common.add')}</Button>
+            <Select
+              aria-label={t('models.pickListed')}
+              className="w-48"
+              value=""
+              disabled={!listedChoices.length}
+              onChange={e => {
+                if (e.target.value) void addModel(e.target.value);
+              }}>
+              <option value="">{t('models.pickListed')}</option>
+              {listedChoices.map(n => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </Select>
             <Button variant="ghost" onClick={() => void fetchModels()}>
               {t('models.fetchModels')}
             </Button>
