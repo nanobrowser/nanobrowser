@@ -7,6 +7,7 @@ import {
   closeDb,
   createConversation,
   deleteConversation,
+  forkConversation,
   getConversation,
   getEntries,
   getRun,
@@ -115,6 +116,40 @@ describe('conversations', () => {
 
   it('refuses an entry for a conversation that does not exist', async () => {
     await expect(appendEntry('nope', { type: 'mode_change', mode: 'ask' })).rejects.toThrow(/does not exist/);
+  });
+});
+
+describe('forkConversation', () => {
+  it('copies the path up to the chosen entry into a new chat and leaves the original alone', async () => {
+    const c = await createConversation({ mode: 'ask', title: 'Laptops' });
+    const a = await appendEntry(c.id, { type: 'message', message: user('first') });
+    const b = await appendEntry(c.id, {
+      type: 'message',
+      message: { role: 'assistant', parts: [{ type: 'text', text: 'reply' }] },
+    });
+    await appendEntry(c.id, { type: 'message', message: user('later turn') });
+    const forked = await forkConversation(c.id, b.id);
+    expect(forked).toBeDefined();
+    expect(forked!.id).not.toBe(c.id);
+    expect(forked!.title).toBe('Laptops (branch)');
+    expect(forked!.mode).toBe('ask');
+    const entries = await getEntries(forked!.id);
+    expect(entries).toHaveLength(2);
+    const root = entries.find(e => e.parentId === null)!;
+    const child = entries.find(e => e.parentId === root.id)!;
+    expect(root).toMatchObject({ type: 'message', conversationId: forked!.id, message: { role: 'user' } });
+    expect(child).toMatchObject({ type: 'message', conversationId: forked!.id, message: { role: 'assistant' } });
+    expect(child.id).not.toBe(b.id);
+    expect((await activeBranch(forked!.id)).map(e => e.id)).toEqual([root.id, child.id]);
+    // The original branch is unchanged and still ends with its own last message.
+    const original = await activeBranch(c.id);
+    expect(original).toHaveLength(3);
+    expect(original[0].id).toBe(a.id);
+    expect(original[2]).toMatchObject({ type: 'message', message: { role: 'user' } });
+
+    // Forking at an entry that is not in this chat copies nothing.
+    expect(await forkConversation(c.id, 'missing')).toBeUndefined();
+    expect(await forkConversation('missing', b.id)).toBeUndefined();
   });
 });
 

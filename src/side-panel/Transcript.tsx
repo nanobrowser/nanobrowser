@@ -13,7 +13,7 @@ import en from '@src/ui/locales/en.json';
 import { Markdown } from './Markdown';
 import { Activity, phaseOf } from './Activity';
 import { messageTime, messageTimeFull } from './message-time';
-import { ArrowDownIcon, CheckIcon, CopyIcon, FileIcon, PencilIcon, RestartIcon } from '@src/ui/icons';
+import { ArrowDownIcon, BranchIcon, CheckIcon, CopyIcon, FileIcon, PencilIcon, RestartIcon } from '@src/ui/icons';
 import { useGrantedPermissions } from '@src/ui/optional-permissions';
 
 export interface MessageActions {
@@ -22,6 +22,8 @@ export interface MessageActions {
   edit(entryId: string, text: string): void;
   /** Runs the conversation again from a user's message, as a new branch. */
   restart(entryId: string): void;
+  /** Copies the chat up to this message into a new conversation and opens it. */
+  branch(entryId: string): void;
   retry(): void;
 }
 
@@ -270,7 +272,7 @@ function ItemView({
     );
   }
   if (item.kind === 'download') return <SavedFile name={item.name} downloadId={item.downloadId} bytes={item.bytes} />;
-  return <RunView item={item} now={now} streaming={streaming} live={live} settled={settled} />;
+  return <RunView item={item} now={now} streaming={streaming} live={live} settled={settled} actions={actions} />;
 }
 
 /**
@@ -395,6 +397,14 @@ function UserMessage({
               onClick={() => actions.restart(id)}>
               <RestartIcon size={14} />
             </button>
+            <button
+              type="button"
+              aria-label={t('msg.branch')}
+              title={t('msg.branch')}
+              className={iconAction}
+              onClick={() => actions.branch(id)}>
+              <BranchIcon size={14} />
+            </button>
           </>
         ) : null}
       </div>
@@ -408,12 +418,14 @@ function RunView({
   streaming,
   live,
   settled,
+  actions,
 }: {
   item: RunItem;
   now: number;
   streaming: { id: string; text: string } | null;
   live?: { waiting: boolean };
   settled: boolean;
+  actions?: MessageActions;
 }) {
   const { replies, opened, start } = item;
   const rows: ToolRow[] = runRows(
@@ -450,6 +462,16 @@ function RunView({
       {settled && streaming?.id !== last.id ? (
         <div className="-ml-1 flex items-center gap-0.5">
           {answer ? <CopyButton text={answer} /> : null}
+          {actions ? (
+            <button
+              type="button"
+              aria-label={t('msg.branch')}
+              title={t('msg.branch')}
+              className={iconAction}
+              onClick={() => actions.branch(last.id)}>
+              <BranchIcon size={14} />
+            </button>
+          ) : null}
           <Time at={last.at} now={now} />
         </div>
       ) : null}

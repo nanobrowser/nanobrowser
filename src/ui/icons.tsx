@@ -98,7 +98,16 @@ export const RestartIcon = (p: IconProps) => (
   </Svg>
 );
 
-/** Jump to the latest message. */
+/** Branch from a message: a git branch. */
+export const BranchIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="6" cy="5" r="2.2" />
+    <circle cx="6" cy="19" r="2.2" />
+    <circle cx="18" cy="8" r="2.2" />
+    <path d="M6 7.2v9.6M18 10.2c0 3.3-3 4.3-6 4.8-3 .5-6 1.2-6 1.8" />
+  </Svg>
+);
+
 export const ArrowDownIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 5v14M6 13l6 6 6-6" />

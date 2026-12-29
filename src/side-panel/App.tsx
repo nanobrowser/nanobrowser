@@ -417,6 +417,7 @@ export function App() {
                   edit: (entryId, text) =>
                     startRun({ type: 'edit', conversationId: state.conversationId!, entryId, text }),
                   restart: entryId => startRun({ type: 'restart', conversationId: state.conversationId!, entryId }),
+                  branch: entryId => client?.send({ type: 'fork', conversationId: state.conversationId!, entryId }),
                   retry: () => startRun({ type: 'retry', conversationId: state.conversationId! }),
                 }
               : undefined
