@@ -96,6 +96,33 @@ export const DONE_TOOL: AgentTool = {
   },
 };
 
+export const TODO_TOOL: AgentTool = {
+  name: 'todo',
+  source: 'agent',
+  group: 'working',
+  description:
+    'Show the user your task list and keep it current. Send the whole list each time: short steps, each pending, in_progress or done. Use it for a task with several steps, and mark steps done as you finish them.',
+  parameters: {
+    type: 'object',
+    properties: {
+      items: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            text: { type: 'string', description: 'One short step' },
+            status: { type: 'string', enum: ['pending', 'in_progress', 'done'] },
+          },
+          required: ['text', 'status'],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ['items'],
+    additionalProperties: false,
+  },
+};
+
 /** Every tool the agent can have, before switches and capabilities. */
 export function allTools(agentTools: AgentTool[] = []): AgentTool[] {
   const layer = TOOL_SPECS.filter(spec => spec.available && !NOT_OFFERED.has(spec.name) && GROUPS[spec.name]).map(
@@ -111,7 +138,7 @@ export function allTools(agentTools: AgentTool[] = []): AgentTool[] {
         ),
       }) satisfies AgentTool,
   );
-  return [...layer, DONE_TOOL, READ_ATTACHMENT_TOOL, SAVE_FILE_TOOL, ...agentTools];
+  return [...layer, DONE_TOOL, READ_ATTACHMENT_TOOL, SAVE_FILE_TOOL, TODO_TOOL, ...agentTools];
 }
 
 /**
@@ -132,6 +159,7 @@ export function toolsForRun(options: {
 /** The kind of a call, for the execution policy. `tabs select` is ordered as a mutation. */
 export function kindOf(tool: string, args: Record<string, unknown>): ToolKind {
   if (tool === 'done' || tool === 'ask_user') return 'control';
+  if (tool === 'todo') return 'read';
   if (tool === 'wait') return 'wait';
   if (tool === 'save_file') return 'state';
   if (tool === 'read_attachment') return 'read';
