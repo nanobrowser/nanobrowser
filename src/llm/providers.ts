@@ -8,7 +8,38 @@ import { createOpenAI } from '@ai-sdk/openai';
 import type { LanguageModel } from 'ai';
 
 export type ProviderKind =
-  'anthropic' | 'openai' | 'gemini' | 'openai-compatible' | 'ollama' | 'lmstudio' | 'openrouter' | 'bedrock';
+  | 'anthropic'
+  | 'openai'
+  | 'gemini'
+  | 'openai-compatible'
+  | 'ollama'
+  | 'lmstudio'
+  | 'openrouter'
+  | 'bedrock'
+  | 'groq'
+  | 'mistral'
+  | 'deepgram'
+  | 'assemblyai'
+  | 'elevenlabs';
+
+/** Whether a provider kind can be used for chat models. */
+export function kindSupportsChat(kind: ProviderKind): boolean {
+  return kind !== 'deepgram' && kind !== 'assemblyai' && kind !== 'elevenlabs';
+}
+
+/** Kinds that can turn speech into text: the fixed cloud speech endpoints and OpenAI-compatible servers. */
+export function kindSupportsTranscription(kind: ProviderKind): boolean {
+  return (
+    kind === 'openai' ||
+    kind === 'gemini' ||
+    kind === 'openai-compatible' ||
+    kind === 'groq' ||
+    kind === 'mistral' ||
+    kind === 'deepgram' ||
+    kind === 'assemblyai' ||
+    kind === 'elevenlabs'
+  );
+}
 
 /** Everything needed to call one model. The key is passed in; src/llm never reads storage. */
 export interface ModelSpec {
@@ -40,6 +71,8 @@ export const DEFAULT_BASE_URLS: Partial<Record<ProviderKind, string>> = {
   ollama: 'http://localhost:11434/v1',
   lmstudio: 'http://localhost:1234/v1',
   openrouter: 'https://openrouter.ai/api/v1',
+  groq: 'https://api.groq.com/openai/v1',
+  mistral: 'https://api.mistral.ai/v1',
 };
 
 /**
@@ -51,6 +84,8 @@ export const CHAT_COMPLETIONS_KINDS: readonly ProviderKind[] = [
   'ollama',
   'lmstudio',
   'openrouter',
+  'groq',
+  'mistral',
 ];
 
 /**
@@ -145,11 +180,25 @@ export function bedrockProblem(baseUrl?: string, apiKey?: string): string | unde
 export function openAICompatibleBaseUrl(kind: ProviderKind, baseUrl?: string): string | undefined {
   const fallback = DEFAULT_BASE_URLS[kind];
   // OpenRouter's address is fixed: the card has no field for it.
-  if (kind === 'openrouter') return fallback;
+  if (kind === 'openrouter' || kind === 'groq' || kind === 'mistral') return fallback;
   const url = (baseUrl?.trim() || fallback)?.replace(/\/+$/, '');
   if (!url) return undefined;
   if (kind === 'ollama' || kind === 'lmstudio') return url.endsWith('/v1') ? url : `${url}/v1`;
   return url;
+}
+
+/**
+ * A stable opaque key for OpenAI prompt caching, the same for every request to one model at one endpoint. OpenAI uses
+ * a cache key to route matching prompt prefixes to the same cached copy.
+ */
+export function promptCacheKey(spec: Pick<ModelSpec, 'kind' | 'modelName' | 'baseUrl'>): string {
+  const text = `${spec.kind}|${spec.modelName}|${spec.baseUrl ?? ''}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `nb-${hash.toString(16).padStart(8, '0')}`;
 }
 
 export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): ChatModel {
@@ -183,7 +232,8 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
       return {
         spec,
         model: openai.responses(modelName),
-        providerOptions: { openai: { strictJsonSchema: false, store: false } },
+        // The prompt cache is on by default at OpenAI; a stable key keeps a conversation's prefix on the same cache.
+        providerOptions: { openai: { strictJsonSchema: false, store: false, promptCacheKey: promptCacheKey(spec) } },
       };
     }
     case 'bedrock': {

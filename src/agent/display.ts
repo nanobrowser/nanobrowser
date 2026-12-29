@@ -85,6 +85,7 @@ export function toDisplay(branch: Entry[]): DisplayEntry[] {
           if (image?.type === 'image' && image.thumb) row.thumbnail = image.thumb;
           const skipped = p.text.startsWith('skipped:');
           row.status = skipped ? 'skipped' : p.isError ? 'failed' : 'done';
+          if (e.meta?.durationMs !== undefined) row.durationMs = e.meta.durationMs;
         }
       }
     } else if (e.type === 'ui' && e.kind === 'download') {

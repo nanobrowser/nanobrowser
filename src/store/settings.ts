@@ -1,5 +1,6 @@
 // Settings, provider configurations and API keys in chrome.storage.local. Keys sit under a key of their own: they
-// are never exported and never logged.
+// are never exported and never logged. The worker mirrors them to chrome.storage.sync while settings sync is on.
+import { kindSupportsChat, kindSupportsTranscription } from '../llm/providers';
 import type { ProviderKind } from '../llm/providers';
 import { resolveProfile } from '../llm/profiles';
 import type { LearntFacts } from '../llm/profiles';
@@ -7,6 +8,7 @@ import { MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW } from '../llm/catalogue';
 import type { ReasoningEffort, ReasoningSupport } from '../llm/catalogue';
 import { createStorage } from './storage';
 import type { LivePair, ModelRef, PermissionMode } from './types';
+import type { ProxyEnv } from '../llm/proxy';
 
 export type UiLanguage = 'auto' | 'en' | 'zh_CN' | 'zh_TW';
 export type Theme = 'system' | 'light' | 'dark';
@@ -23,7 +25,7 @@ export interface Settings {
   uiLanguage: UiLanguage;
   /** 'auto': answer in the language of the user's message. */
   responseLanguage: string;
-  /** The voice model for voice input, from an OpenAI or Gemini provider; null until one is chosen. */
+  /** The voice model for voice input, from an OpenAI, Gemini, or OpenAI-compatible provider; null until one is chosen. */
   voiceModel: ModelRef | null;
   /** The language spoken for voice input, as a BCP 47 tag; 'auto' lets the voice model detect it. */
   dictationLanguage: string;
@@ -38,6 +40,14 @@ export interface Settings {
   analyticsStats: boolean;
   /** A glowing border on the pages a working run acts on. */
   pageBorder: boolean;
+  /** Copy settings, providers, API keys and site rules through Chrome Sync. */
+  syncSettings: boolean;
+  /** Compact observations and tool output, and save the trimmed text for read_tool_output. */
+  tokenSaver: boolean;
+  /** Jev fast mode: ask TypeSafe Jev before a turn whether the task is already finished. Needs a Jev key. */
+  jevEnabled: boolean;
+  /** How sure Jev must be before the run offers only `done`. */
+  jevThreshold: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -57,6 +67,10 @@ export const DEFAULT_SETTINGS: Settings = {
   analyticsPing: true,
   analyticsStats: true,
   pageBorder: true,
+  syncSettings: true,
+  tokenSaver: false,
+  jevEnabled: false,
+  jevThreshold: 0.85,
 };
 
 /** Stored settings over the defaults, so a field added later has its default. */
@@ -68,6 +82,19 @@ export const settingsStorage = createStorage<Settings>('nb.settings', DEFAULT_SE
   liveUpdate: true,
   merge: mergeSettings,
 });
+
+export const SYNC_STATUS_KEY = 'nb.syncStatus';
+
+export type SyncState = 'pending' | 'synced' | 'off' | 'too-large' | 'rate-limited' | 'error';
+
+/** What the worker last did with the Chrome Sync copy, for Settings to show. */
+export interface SyncStatus {
+  state: SyncState;
+  /** When the last successful sync wrote its copy. */
+  at?: number;
+}
+
+export const syncStatusStorage = createStorage<SyncStatus>(SYNC_STATUS_KEY, { state: 'pending' }, { liveUpdate: true });
 
 export type { ProviderKind };
 
@@ -108,12 +135,34 @@ export function learnt(model: ModelEntry): { fromApi?: LearntFacts; tested?: Lea
   return { ...(model.fromApi ? { fromApi: model.fromApi } : {}), ...(tested ? { tested } : {}) };
 }
 
+/** What a provider is added for: chat models, transcription, or both. Undefined means both where the kind allows. */
+export type ProviderUse = 'chat' | 'transcribe' | 'both';
+
 export interface ProviderConfig {
   id: string;
   kind: ProviderKind;
   name: string;
   baseUrl?: string;
   models: ModelEntry[];
+  /** What the user chose when adding it; undefined for providers saved before this choice existed. */
+  use?: ProviderUse;
+  /** Proxy variables for this provider's calls: HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and NO_PROXY. */
+  proxy?: ProxyEnv;
+}
+
+/** The uses a provider has: chosen, limited to what its kind supports. */
+export function providerUses(provider: Pick<ProviderConfig, 'kind' | 'use'>): ProviderUse {
+  const supportsChat = kindSupportsChat(provider.kind);
+  const supportsTranscribe = kindSupportsTranscription(provider.kind);
+  let chat = supportsChat && provider.use !== 'transcribe';
+  let transcribe = supportsTranscribe && provider.use !== 'chat';
+  // A choice the kind cannot do is ignored: the kind's own uses stand.
+  if (!chat && !transcribe) {
+    chat = supportsChat;
+    transcribe = supportsTranscribe;
+  }
+  if (chat && transcribe) return 'both';
+  return chat ? 'chat' : 'transcribe';
 }
 
 export const providersStorage = createStorage<ProviderConfig[]>('nb.providers', [], { liveUpdate: true });
@@ -132,6 +181,7 @@ export function withBaseUrl(provider: ProviderConfig, baseUrl: string): Provider
   return {
     ...provider,
     baseUrl,
+    ...(provider.proxy ? { proxy: provider.proxy } : {}),
     models: provider.models.map(({ name, overrides }) => ({ name, ...(overrides ? { overrides } : {}) })),
   };
 }

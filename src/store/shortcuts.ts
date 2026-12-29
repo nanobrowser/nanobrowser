@@ -15,6 +15,8 @@ export interface Shortcut {
   startUrl?: string;
   mode?: PermissionMode;
   model?: ModelRef;
+  /** The agent may load this shortcut as a skill when a task matches its description. */
+  expose?: boolean;
 }
 
 export const NAME_MAX = 64;
@@ -56,7 +58,7 @@ export function toSkillMd(s: Shortcut): string {
     '---',
     `name: ${s.name}`,
     `description: ${scalar(s.description.replace(/\s+/g, ' ').trim())}`,
-    'disable-model-invocation: true',
+    `disable-model-invocation: ${s.expose ? 'false' : 'true'}`,
     'user-invocable: true',
   ];
   const meta: string[] = [];
@@ -124,6 +126,7 @@ export function parseSkillMd(text: string): Shortcut | null {
     name,
     description: str(yaml.description) ?? '',
     text: match[2].replace(/\s+$/, ''),
+    ...(str(yaml['disable-model-invocation']) === 'false' ? { expose: true } : {}),
     ...(startUrl && isStartUrl(startUrl) ? { startUrl } : {}),
     ...(mode === 'ask' || mode === 'auto' ? { mode } : {}),
     ...(provider && model ? { model: { providerId: provider, model } } : {}),
@@ -190,6 +193,14 @@ function notify(): void {
 }
 
 /** Calls `listener` when shortcuts change in any of the extension's pages. */
+/** Puts saved shortcuts back as they were in a version-history snapshot. */
+export async function restoreShortcuts(list: StoredShortcut[]): Promise<void> {
+  const database = await db();
+  await database.clear('shortcuts');
+  for (const s of list) await database.put('shortcuts', s);
+  notify();
+}
+
 export function onShortcutsChanged(listener: () => void): () => void {
   if (typeof BroadcastChannel === 'undefined') return () => undefined;
   const channel = new BroadcastChannel(CHANNEL);

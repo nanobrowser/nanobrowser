@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import type { ToolRow } from '@src/ui/protocol';
 import { t } from '@src/ui/i18n';
 import type { MessageKey } from '@src/ui/i18n';
-import { activityLine, maskArgs } from './activity-label';
+import { activityLine, formatDuration, maskArgs } from './activity-label';
 import { ChevronIcon, SpinnerIcon } from '@src/ui/icons';
 
 /** What a working run is doing: waiting for the model, running a tool, or waiting for the user's answer. */
@@ -121,7 +121,11 @@ function Row({ row }: { row: ToolRow }) {
         </span>
         <span className="min-w-0 flex-1 break-words">
           {line.label}
-          {[...(status ? [t(status)] : []), ...line.tags].map(tag => (
+          {[
+            ...(status ? [t(status)] : []),
+            ...line.tags,
+            ...(row.durationMs !== undefined ? [formatDuration(row.durationMs)] : []),
+          ].map(tag => (
             <span key={tag} className="ml-1 rounded-full bg-nb-surface px-1.5 text-[10px] text-nb-muted">
               {tag}
             </span>
