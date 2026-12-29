@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Button, Notice } from '@src/ui/components';
 import { SettingsCard } from './SettingsCard';
 import { PrivacyCard } from './PrivacyCard';
+import { SyncCard } from './SyncCard';
 import { t } from '@src/ui/i18n';
 import { DATA_REQUEST } from '@src/ui/protocol';
 import { useStorage } from '@src/ui/hooks';
@@ -80,6 +81,7 @@ export function DataSection() {
         title={t('data.usage')}
         description={used === null ? '…' : t('data.usageLine', { used: size(used) })}
       />
+      <SyncCard />
       <SettingsCard title={t('data.conversations')} description={t('data.conversationsHint')} />
       <PreviousCard onDeleted={measure} />
       <PrivacyCard />
