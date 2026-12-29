@@ -9,8 +9,27 @@ import { DATA_REQUEST } from '@src/ui/protocol';
 import { useStorage } from '@src/ui/hooks';
 import { deleteOldChats, oldChatsFilename, oldChatsMarkdown, oldChatsStorage, readOldChats } from '@src/store/legacy';
 import type { OldChat } from '@src/store/legacy';
+import { DEFAULT_SETTINGS, settingsStorage } from '@src/store/settings';
 
 const NO_CHATS: OldChat[] = [];
+
+/** Token savers: one switch that trims what the agent sends back to the model. */
+function TokenSaversCard() {
+  const settings = useStorage(settingsStorage, DEFAULT_SETTINGS);
+  return (
+    <SettingsCard title={t('data.tokenSavers')} description={t('data.tokenSaversHint')} className="flex flex-col gap-3">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={settings.tokenSaver}
+          onChange={e => void settingsStorage.set({ ...settings, tokenSaver: e.target.checked })}
+        />
+        {t('data.tokenSaversToggle')}
+      </label>
+      <p className="text-xs text-nb-muted">{t('data.tokenSaversNote')}</p>
+    </SettingsCard>
+  );
+}
 
 /** Saves the old conversations as one Markdown file, through an anchor's download. */
 async function exportOldChats(): Promise<void> {
@@ -82,6 +101,7 @@ export function DataSection() {
       />
       <SettingsCard title={t('data.conversations')} description={t('data.conversationsHint')} />
       <PreviousCard onDeleted={measure} />
+      <TokenSaversCard />
       <PrivacyCard />
       <SettingsCard title={t('data.everything')} description={t('data.everythingHint')} className="flex flex-col gap-2">
         {deleted ? <Notice tone="ok">{t('data.deleted')}</Notice> : null}

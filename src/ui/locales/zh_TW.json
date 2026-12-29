@@ -469,5 +469,9 @@
   "models.noReasoning": "不推理",
   "notice.reasoningDropped": "此模型不接受推理設定；將不使用該設定繼續。",
   "notice.imagesDropped": "此模型不接受圖片；將不使用圖片繼續。",
-  "notice.stopped": "已停止 · 接下來要 Nanobrowser 做什麼？"
+  "notice.stopped": "已停止 · 接下來要 Nanobrowser 做什麼？",
+  "data.tokenSaversNote": "移除工具結果中的空行和重複行，將長結果截斷到 4,000 個字元，並把其餘內容儲存供 read_tool_output 工具讀取。也會縮短首次頁面大綱，並讓模型使用更小的快照。如需透過本機代理傳送請求，請在供應商中設定代理欄位。",
+  "data.tokenSaversHint": "每一步傳送更少的文字給模型。預設關閉。",
+  "data.tokenSavers": "節省權杖",
+  "data.tokenSaversToggle": "節省權杖"
 }

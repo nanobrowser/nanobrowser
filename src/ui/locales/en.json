@@ -469,5 +469,9 @@
   "models.noReasoning": "does not reason",
   "notice.reasoningDropped": "This model did not take the reasoning setting; continuing without it.",
   "notice.imagesDropped": "This model did not take images; continuing without them.",
-  "notice.stopped": "Stopped · What should Nanobrowser do instead?"
+  "notice.stopped": "Stopped · What should Nanobrowser do instead?",
+  "data.tokenSaversNote": "Trims blank and repeated lines in tool results, cuts long results at 4,000 characters and saves the rest for the read_tool_output tool. Also shortens the first page outline and asks the model for smaller snapshots. To send requests through a local proxy, set the proxy fields on the provider.",
+  "data.tokenSaversHint": "Send less text to the model on each step. Off by default.",
+  "data.tokenSavers": "Token savers",
+  "data.tokenSaversToggle": "Save tokens"
 }

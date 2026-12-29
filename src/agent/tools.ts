@@ -4,6 +4,7 @@ import { argsJsonSchema, isReadOnly, TOOL_SPECS } from '@src/browser-control';
 import type { ToolDefinition } from '@src/llm';
 import { READ_ATTACHMENT_TOOL } from './attachments';
 import { SAVE_FILE_TOOL } from './save-file';
+import { READ_MAX, TOKEN_SAVER_CAP } from './tool-output';
 
 export type ToolKind = 'read' | 'wait' | 'mutate' | 'control' | 'state';
 
@@ -97,6 +98,30 @@ export const DONE_TOOL: AgentTool = {
 };
 
 /** Every tool the agent can have, before switches and capabilities. */
+/** Reads part of a tool result that `compactToolResult` trimmed. */
+export const READ_TOOL_OUTPUT_TOOL: AgentTool = {
+  name: 'read_tool_output',
+  source: 'agent',
+  group: 'reading',
+  description:
+    'Read part of a tool result that was trimmed to save tokens. The note after the trimmed result gives the id and offset.',
+  parameters: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', description: 'The id of the saved output' },
+      offset: { type: 'integer', minimum: 0, description: 'Character offset to start at (default 0)' },
+      maxChars: {
+        type: 'integer',
+        minimum: 500,
+        maximum: READ_MAX,
+        description: `How many characters to return (default ${TOKEN_SAVER_CAP})`,
+      },
+    },
+    required: ['id'],
+    additionalProperties: false,
+  },
+};
+
 export function allTools(agentTools: AgentTool[] = []): AgentTool[] {
   const layer = TOOL_SPECS.filter(spec => spec.available && !NOT_OFFERED.has(spec.name) && GROUPS[spec.name]).map(
     spec =>
@@ -134,7 +159,7 @@ export function kindOf(tool: string, args: Record<string, unknown>): ToolKind {
   if (tool === 'done' || tool === 'ask_user') return 'control';
   if (tool === 'wait') return 'wait';
   if (tool === 'save_file') return 'state';
-  if (tool === 'read_attachment') return 'read';
+  if (tool === 'read_attachment' || tool === 'read_tool_output') return 'read';
   if (tool === 'tabs') return args.action === 'list' ? 'read' : 'mutate';
   const spec = TOOL_SPECS.find(s => s.name === tool);
   if (!spec) return 'mutate';
