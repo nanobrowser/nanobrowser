@@ -461,10 +461,11 @@ export function App() {
         onOpen={id => {
           setHistoryOpen(false);
           if (!client) return;
-          // A conversation with tabs in this session is shown in its own tab, not copied here (the worker sets that
-          // tab's panel back to it); any other is only shown in this panel until the user takes it up.
+          // In tab mode a conversation with tabs in this session is shown in its own tab, not copied here (the worker
+          // sets that tab's panel back to it); any other is only shown in this panel until the user takes it up. A
+          // global panel shows every conversation in place, wherever the user is.
           const tabs = state.history.find(item => item.id === id)?.tabs ?? [];
-          if (tabs.length && !tabs.includes(client.tabId)) showTab(tabs[0]);
+          if (settings.conversationScope === 'tab' && tabs.length && !tabs.includes(client.tabId)) showTab(tabs[0]);
           client.send({ type: 'open', conversationId: id, tabId: client.tabId });
         }}
         onRename={(id, title) => client?.send({ type: 'rename', conversationId: id, title })}

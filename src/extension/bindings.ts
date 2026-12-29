@@ -5,6 +5,7 @@ import { siteOf } from '@src/browser-control';
 import type { RunStatus } from '@src/store/types';
 import type { ScopeTab } from '@src/ui/protocol';
 import { PANEL_PATH } from './panel';
+import { conversationScope } from './panel-scope';
 
 const KEY = 'nb.scope';
 
@@ -143,13 +144,15 @@ export class TabScope {
     state.tabs[tabId] = { conversationId, origin };
     await save();
     await this.#group(conversationId, tab);
-    // The panel follows the group: the conversation's panel is enabled on every tab in it.
-    await chrome.sidePanel.setOptions({ tabId, path: PANEL_PATH, enabled: true }).catch(() => undefined);
+    // In tab mode the panel follows the group: the conversation's panel is enabled on every tab in it. In global mode
+    // the window already has one panel for every tab, and a panel of its own would close on a tab switch.
+    if ((await conversationScope()) === 'tab')
+      await chrome.sidePanel.setOptions({ tabId, path: PANEL_PATH, enabled: true }).catch(() => undefined);
     this.hooks.changed(conversationId, [tabId], []);
     return { ok: true };
   }
 
-  /** Unshares a tab: it leaves the group, its panel is disabled, and it stays open. */
+  /** Unshares a tab: it leaves the group, its own panel is disabled in tab mode, and it stays open. */
   async remove(
     conversationId: string,
     tabId: number,
@@ -164,7 +167,8 @@ export class TabScope {
       await chrome.tabs.ungroup(tabId).catch(() => undefined);
       this.#grouping.delete(tabId);
     }
-    if (!options.keepPanel) await chrome.sidePanel.setOptions({ tabId, enabled: false }).catch(() => undefined);
+    if (!options.keepPanel && (await conversationScope()) === 'tab')
+      await chrome.sidePanel.setOptions({ tabId, enabled: false }).catch(() => undefined);
     await chrome.action.setBadgeText({ tabId, text: '' }).catch(() => undefined);
     this.hooks.changed(conversationId, [], [tabId]);
   }

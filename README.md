@@ -99,7 +99,7 @@ You can also set a site to **Allow** (go ahead in both modes), **Ask** (ask in b
 
 2. **Set it up:** the welcome page opens and helps you connect a cloud provider or a local model. You can also do it later in Settings → Providers.
 
-3. **Use it:** click the Nanobrowser icon in the toolbar, or press `Alt+Shift+N`, to open the side panel on the current tab.
+3. **Use it:** click the Nanobrowser icon in the toolbar, or press `Alt+Shift+N`, to open the side panel. It stays open when you switch tabs, and its conversation and any running task carry over; Settings → General chooses one conversation for all tabs or one per tab.
 
 ## 🔧 Build from Source
 
