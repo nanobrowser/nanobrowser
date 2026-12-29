@@ -30,6 +30,7 @@
   "models.removeModel": "Remove {name}",
   "models.models": "Models",
   "models.keysNote": "Your API keys stay in this browser. They go only to their own provider, never to Nanobrowser or anyone else.",
+  "models.managed": "Your organization provides these models through {url}. You can use them without entering an API key.",
   "models.providerName": "Name",
   "models.apiKey": "API key",
   "models.apiKeyOptional": "API key (if the server needs one)",

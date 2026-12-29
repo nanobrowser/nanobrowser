@@ -2,10 +2,9 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { useMemo, useState } from 'react';
 import { deleteShortcut, setPinned } from '@src/store/shortcuts';
-import { providersStorage } from '@src/store/settings';
 import type { ProviderConfig } from '@src/store/settings';
 import { Button } from '@src/ui/components';
-import { useStorage } from '@src/ui/hooks';
+import { useProviders } from '@src/ui/hooks';
 import { t } from '@src/ui/i18n';
 import { CloseIcon, PencilIcon, StarIcon, TrashIcon } from '@src/ui/icons';
 import { ShortcutEditor, useShortcuts } from '@src/ui/shortcuts';
@@ -19,7 +18,7 @@ const ICON_BUTTON =
 
 export function ShortcutsSection() {
   const shortcuts = useShortcuts();
-  const providers = useStorage(providersStorage, NO_PROVIDERS);
+  const providers = useProviders() ?? NO_PROVIDERS;
   const models: ModelOption[] = useMemo(
     () =>
       providers.flatMap(p =>

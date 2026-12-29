@@ -1,12 +1,13 @@
 // The side panel. A view: it draws the worker's events and sends commands; it holds no state a run depends on, and it
 // never reads the conversation stores.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
-import { capabilityOf, DEFAULT_SETTINGS, keysStorage, providersStorage, settingsStorage } from '@src/store/settings';
+import { capabilityOf, DEFAULT_SETTINGS, keysStorage, settingsStorage } from '@src/store/settings';
+import { isManaged } from '@src/store/managed-provider';
 import type { ProviderConfig } from '@src/store/settings';
 import type { LivePair, ModelRef, PermissionMode } from '@src/store/types';
 import { makePair } from '@src/llm/profiles';
 import type { ReasoningEffort } from '@src/llm/catalogue';
-import { useStorage } from '@src/ui/hooks';
+import { useProviders, useStorage } from '@src/ui/hooks';
 import { setLanguage, t, useLanguage } from '@src/ui/i18n';
 import { applyTheme } from '@src/ui/theme';
 import { PanelClient, panelTabId } from './client';
@@ -68,9 +69,10 @@ function downloadText(filename: string, text: string): void {
 export function App() {
   useLanguage();
   const settings = useStorage(settingsStorage, DEFAULT_SETTINGS);
-  const providers = useStorage(providersStorage, NO_PROVIDERS);
+  const available = useProviders();
+  const providers = available ?? NO_PROVIDERS;
   // The no-model card waits for the providers to be read, so it does not flash while the panel opens.
-  const providersRead = useSyncExternalStore(providersStorage.subscribe, () => providersStorage.getSnapshot() !== null);
+  const providersRead = available !== null;
   const apiKeys = useStorage(keysStorage, NO_KEYS);
   const whatsNew = useWhatsNew();
   // Voice input: the panel sends the recording to the chosen voice model's provider, with its key.
@@ -192,7 +194,8 @@ export function App() {
           .filter(m => !m.noToolCalling)
           .map(m => {
             const ref = { providerId: p.id, model: m.name };
-            return { ref, label: `${m.name} · ${p.name}`, name: m.name, capability: capabilityOf(providers, ref) };
+            const label = `${m.name} · ${p.name}`;
+            return { ref, label, name: isManaged(p.id) ? label : m.name, capability: capabilityOf(providers, ref) };
           }),
       ),
     [providers],
@@ -316,7 +319,14 @@ export function App() {
       return;
     }
     setHeld(null);
-    const chosenModel = extra.model && models.some(m => sameModel(m.ref, extra.model)) ? extra.model : model;
+    // Let the worker report an unavailable shortcut target instead of sending its text across the policy boundary.
+    const chosenModel =
+      extra.model &&
+      (isManaged(extra.model.providerId) ||
+        (model && isManaged(model.providerId)) ||
+        models.some(m => sameModel(m.ref, extra.model)))
+        ? extra.model
+        : model;
     startRun({
       type: 'send',
       tabId: client.tabId,

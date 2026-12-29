@@ -10,8 +10,8 @@ import {
   ANALYTICS_QUEUE_KEY,
   DEFAULT_SETTINGS,
   UPGRADE_KEY,
+  availableProviders,
   findModel,
-  providersStorage,
   settingsStorage,
   siteRulesStorage,
 } from '@src/store';
@@ -230,7 +230,7 @@ export function observeCommand(command: PanelCommand): void {
 
 /** A run's model, as the counts name it: its provider and the catalogue row it matched. */
 export async function runModel(ref: ModelRef): Promise<RunModel | undefined> {
-  const found = findModel(await providersStorage.get(), ref);
+  const found = findModel(await availableProviders(), ref);
   if (!found) return undefined;
   const { kind, baseUrl } = found.provider;
   const row = findRow(kind, ref.model, undefined, isCloudEndpoint(kind, baseUrl));
@@ -253,7 +253,7 @@ export async function runStarted(
   if (concurrent) void count('feature.concurrent', 1, 'set');
   // The setup and the site rules, as of today.
   const s = await settings();
-  const providers = await providersStorage.get();
+  const providers = await availableProviders();
   // Every kind and both flags are set, zero included, so one removed earlier today does not keep its old value.
   for (const kind of PROVIDER_KINDS)
     void count(`setup.providers.${kind}`, providers.filter(p => p.kind === kind).length, 'set');

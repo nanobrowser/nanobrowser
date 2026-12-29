@@ -30,6 +30,7 @@
   "models.removeModel": "移除 {name}",
   "models.models": "模型",
   "models.keysNote": "你的 API 金鑰只儲存在此瀏覽器中，只會傳送給對應的供應商，絕不會傳送給 Nanobrowser 或其他任何人。",
+  "models.managed": "你的組織透過 {url} 提供以下模型。無須輸入 API 金鑰即可使用。",
   "models.providerName": "名稱",
   "models.apiKey": "API 金鑰",
   "models.apiKeyOptional": "API 金鑰（伺服器需要時填寫）",

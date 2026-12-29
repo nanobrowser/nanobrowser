@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "ManagedProvider": {
+      "title": "Managed OpenAI-compatible provider",
+      "description": "A gateway that handles authentication. Do not put secrets in browser policy.",
+      "type": "object",
+      "properties": {
+        "baseUrl": { "type": "string", "description": "HTTPS API base URL, or HTTP on loopback." },
+        "models": {
+          "type": "array",
+          "description": "Model IDs in picker order. Each model must support tool calling.",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  }
+}
