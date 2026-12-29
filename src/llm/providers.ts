@@ -152,14 +152,30 @@ export function openAICompatibleBaseUrl(kind: ProviderKind, baseUrl?: string): s
   return url;
 }
 
+/** Anthropic's own API root, used when an Anthropic card has no address. */
+export const ANTHROPIC_API = 'https://api.anthropic.com/v1';
+
+/**
+ * The API root of an Anthropic card with an address of its own, such as a proxy or another service that speaks
+ * Anthropic's Messages API; undefined when it has none, for Anthropic's own. `/v1` is added unless the address ends
+ * with it, so both forms such services give work: `https://host/anthropic`, as Anthropic's SDKs take it, and
+ * `https://host/anthropic/v1`.
+ */
+export function anthropicBaseUrl(baseUrl?: string): string | undefined {
+  const url = baseUrl?.trim().replace(/\/+$/, '');
+  if (!url) return undefined;
+  return url.endsWith('/v1') ? url : `${url}/v1`;
+}
+
 export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): ChatModel {
   const { kind, modelName, apiKey } = spec;
   const fetch = options.fetch;
   switch (kind) {
     case 'anthropic': {
+      const baseURL = anthropicBaseUrl(spec.baseUrl);
       const anthropic = createAnthropic({
         apiKey,
-        ...(spec.baseUrl ? { baseURL: spec.baseUrl } : {}),
+        ...(baseURL ? { baseURL } : {}),
         // The service worker sends an Origin header, so Anthropic requires this opt-in for browser access.
         headers: { 'anthropic-dangerous-direct-browser-access': 'true' },
         fetch,

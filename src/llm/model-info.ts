@@ -2,7 +2,7 @@
 // One parser reads the fields any of the APIs return; a field the API does not state is left out, for the next source
 // to say.
 import { bedrockRequest } from './connection';
-import { openAICompatibleBaseUrl } from './providers';
+import { ANTHROPIC_API, anthropicBaseUrl, openAICompatibleBaseUrl } from './providers';
 import type { ModelSpec } from './providers';
 import type { LearntFacts } from './profiles';
 
@@ -120,7 +120,7 @@ export async function readModelInfo(
       return input ? { vision: input.includes('IMAGE') } : null;
     }
     case 'anthropic':
-      record = await get(`${spec.baseUrl || 'https://api.anthropic.com/v1'}/models/${id}`, {
+      record = await get(`${anthropicBaseUrl(spec.baseUrl) ?? ANTHROPIC_API}/models/${id}`, {
         headers: {
           'x-api-key': spec.apiKey ?? '',
           'anthropic-version': '2023-06-01',

@@ -169,6 +169,16 @@ describe('readModelInfo', () => {
     expect(init.headers['anthropic-dangerous-direct-browser-access']).toBe('true');
   });
 
+  it("asks an Anthropic card's own address when it has one", async () => {
+    const fetch = answer(ANTHROPIC_OPUS_5_5);
+    await readModelInfo(
+      { kind: 'anthropic', modelName: 'claude-opus-5-5', apiKey: 'k', baseUrl: 'https://proxy.example/v1' },
+      fetch,
+    );
+    const [url] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(url).toBe('https://proxy.example/v1/models/claude-opus-5-5');
+  });
+
   it('finds the model in an OpenAI-compatible list by its id', async () => {
     const fetch = answer({
       data: [{ id: 'other' }, { id: 'kimi-k3', context_length: 1_048_576, supports_reasoning: true }],
