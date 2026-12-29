@@ -6,13 +6,19 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to fill out this bug report!
+        Thanks for taking the time to report a bug!
+
+        - Write about one bug, in short and simple sentences.
+        - Using AI is fine. AI slop is not. Check what AI wrote before you post it.
+        - Remove API keys, passwords and personal data.
+
+        See [What makes a good issue](https://github.com/nanobrowser/nanobrowser/blob/master/CONTRIBUTING.md#what-makes-a-good-issue). When the bug you reported is fixed in a release, we thank you in the release notes.
 
   - type: input
     id: version
     attributes:
       label: Nanobrowser Version
-      description: What version of Nanobrowser are you running?
+      description: You can find it in Settings → About.
       placeholder: e.g., 0.3.0
     validations:
       required: true
@@ -20,9 +26,16 @@ body:
   - type: textarea
     id: description
     attributes:
-      label: Bug Description
-      description: A clear and concise description of what the bug is
-      placeholder: Tell us what happened...
+      label: What happened?
+      description: One or two sentences
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: One or two sentences
     validations:
       required: true
 
@@ -30,11 +43,19 @@ body:
     id: reproduction
     attributes:
       label: Steps to Reproduce
-      description: Steps to reproduce the behavior
+      description: Use as few steps as you can. Include your prompt if you used one, and the address of a public page where it happens if there is one.
       placeholder: |
         1. My prompt is '...'
         2. I click '...'
         3. I see '...'
+    validations:
+      required: true
+
+  - type: input
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      placeholder: e.g., every time, or 2 out of 5 tries
     validations:
       required: true
 
@@ -46,26 +67,36 @@ body:
       options:
         - Chrome
         - Edge
-        - Other (please specify in description)
+        - Other (please say which in "What happened?")
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and browser version
+      placeholder: e.g., Windows 11, Chrome 150
     validations:
       required: true
 
   - type: dropdown
     id: llm_provider
     attributes:
-      label: LLM Service Provider
-      description: Which LLM service provider are you using?
+      label: Model provider
+      description: Choose None if the bug happens without a model.
       options:
         - Anthropic
         - OpenAI
         - Google Gemini
+        - AWS Bedrock
         - OpenRouter
         - xAI Grok
         - DeepSeek
         - Mistral
         - Ollama
         - LM Studio
-        - Other OpenAI-compatible (please specify in description)
+        - Other OpenAI-compatible (please say which in "What happened?")
+        - None (the bug happens without a model)
     validations:
       required: true
 
@@ -73,16 +104,16 @@ body:
     id: model
     attributes:
       label: Model
-      description: Which model and reasoning effort were you using?
-      placeholder: e.g., claude-sonnet-5-5, Low
+      description: Which model and reasoning effort were you using? Leave it empty if you used none.
+      placeholder: e.g., claude-sonnet-5-6, Low
     validations:
-      required: true
+      required: false
 
   - type: dropdown
     id: mode
     attributes:
       label: Mode
-      description: Which mode was the agent in?
+      description: Which mode was the agent in? Leave it empty if no task was running.
       options:
         - Ask
         - Auto
@@ -92,5 +123,19 @@ body:
   - type: textarea
     id: screenshots
     attributes:
-      label: Screenshots
-      description: If applicable, add screenshots to help explain your problem
+      label: Error message or screenshots
+      description: Copy the exact error message, or add a screenshot.
+
+  - type: textarea
+    id: cause
+    attributes:
+      label: Cause or suggested fix
+      description: Optional. A few lines are enough. Say if it is a guess.
+
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Before you submit
+      options:
+        - label: I checked everything in this issue myself, and I kept it short and clear.
+          required: true

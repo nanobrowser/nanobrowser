@@ -6,26 +6,46 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for suggesting a new feature!
+        Thanks for suggesting an idea!
+
+        - Write about one idea, in short and simple sentences.
+        - Using AI is fine. AI slop is not. Check what AI wrote before you post it.
+        - Remove API keys, passwords and personal data.
+
+        See [What makes a good issue](https://github.com/nanobrowser/nanobrowser/blob/master/CONTRIBUTING.md#what-makes-a-good-issue). When your idea is released, we thank you in the release notes.
 
   - type: textarea
     id: problem
     attributes:
-      label: What problem does this solve?
-      placeholder: I'm frustrated when [...]
+      label: What is the problem?
+      description: Describe a real task you tried, and what was difficult or impossible.
     validations:
       required: true
 
   - type: textarea
     id: solution
     attributes:
-      label: Proposed solution
-      description: What would you like to see happen?
+      label: What do you want Nanobrowser to do?
+      description: You don't need to say how to build it.
     validations:
       required: true
+
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Do you have a workaround?
+      description: Optional
 
   - type: textarea
     id: context
     attributes:
       label: Additional context
-      description: Add any relevant context, screenshots, or mockups
+      description: Optional. Add screenshots or mockups if they help.
+
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Before you submit
+      options:
+        - label: I checked everything in this issue myself, and I kept it short and clear.
+          required: true

@@ -1,101 +1,59 @@
 # Contributing to Nanobrowser
 
-Thank you for your interest in contributing to Nanobrowser! Every contribution helps make it better for everyone.
+The best way to help is to [open an issue](https://github.com/nanobrowser/nanobrowser/issues/new/choose). Report a bug, suggest an idea, or tell us about a mistake in the documentation. If you have a question, ask it in [GitHub Discussions](https://github.com/nanobrowser/nanobrowser/discussions).
 
-## Quick start
+## Why we ask for issues
 
-1. Fork and clone the repository.
-2. Create a branch (`git checkout -b feature-name`).
-3. Make your changes, leaving out the files a pull request may not change (below).
-4. Open a pull request.
+Only collaborators can open pull requests. Coding agents can write a lot of code quickly, but one maintainer cannot review it all. A clear issue is quick to read, and the maintainer can use coding agents to build the fix.
 
-## What a pull request may not change
+After you open an issue:
 
-These files are left to the maintainers, and a pull request may not change them:
+1. The maintainer reads it and may ask you for details.
+2. If the issue is accepted, the maintainer does the work. Not every idea is accepted, and we can't promise a date.
+3. When your idea, or a fix for the bug you reported, is released, we thank you by your GitHub username in the release notes and link to your issue.
 
-- anywhere in the tree:
-  - anything whose name, or the name of a folder it is in, starts with a dot (CI under `.github/`, tool and editor settings), and anything under a `node_modules/` or `vendor/` folder;
-  - package manifests and lock files: `package.json` and `pnpm-lock.yaml` in any folder but the root (see Dependencies below), `package.yaml`, `package.json5`, `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-workspace.yaml`, `yarn.lock`, `bun.lock`, `bun.lockb`, `composer.json`, `composer.lock`;
-  - compiler and tool configs: `tsconfig*.json`, `jsconfig.json`, and any `*.config.*` file;
-  - build files and scripts: `Makefile`, `Dockerfile`, `Justfile`, and any shell script (`*.sh`);
-  - instructions to AI tools: `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and any other `.md` file whose name starts with one of those words, such as `CLAUDE.local.md`;
-- in this repository:
-  - the entrypoints (`entrypoints/`) and WXT's local modules (`modules/`);
-  - the fixture server and its scripts and data: the files directly in `fixtures/`, and `fixtures/upgrade/`;
-  - script, pages, styles and WebAssembly under `public/` (`.js`, `.mjs`, `.cjs`, `.html`, `.htm`, `.xhtml`, `.css`, `.wasm`);
-  - the type declarations at the root (`*.d.ts`), `LICENSE`, and `src/ui/manifest-permissions.ts`, the extension's permission list.
+## What makes a good issue
 
-Names are matched in any letter case: `Package.JSON` counts as `package.json`.
+**Using AI is fine. AI slop is not.** You can use AI to investigate or to help you write, but you are responsible for what you post. Before you post:
 
-File names use only ASCII letters, digits and `.`, `_`, `@`, `+`, `-`, and a pull request may not add or change a symlink or change 300 files or more.
+- **Check it.** Make sure everything you say is true. For a bug, follow your own steps and see it happen.
+- **Cut it.** Remove everything that doesn't help explain the problem.
+- **Make it clear.** Use short sentences and simple words.
 
-A required check, `file-guard`, fails a pull request that changes one of these files, and it is not merged until those files are dropped from it. Everything else may be changed in a pull request, for example the code, styles and data under `src/`, images and locale files under `public/`, the test pages under `fixtures/pages/`, and `README.md`, `CONTRIBUTING.md`, `PRIVACY.md` and `SECURITY.md`. If your change needs one of the maintainers' files, for example a configuration file, an entrypoint, the fixture server or CI, open an issue that describes it, and a maintainer makes that part.
+Search for an existing issue first. Write about one bug or one idea per issue. Remove API keys, passwords and personal data.
 
-### Dependencies
+### A good bug report
 
-A pull request may add, update or remove a dependency:
+- **What happened**, and what you expected.
+- **Steps to reproduce it.** Use as few steps as you can. Include your prompt if you used one, and the address of a public page where it happens if there is one.
+- **How often it happens.** For example, every time, or 2 out of 5 tries.
+- **Your setup.** Nanobrowser version, operating system, browser and its version, and the provider and model if you used one.
+- **The exact error message or a screenshot**, if you have one.
 
-- change only `dependencies` and `devDependencies` in the root `package.json`; its other fields (`scripts`, `pnpm`, `engines`, `packageManager` and the rest) are left to the maintainers;
-- use a version from the npm registry, written `1.2.3` or `^1.2.3` (no Git, URL, `file:`, `link:` or `npm:` alias);
-- commit the `pnpm-lock.yaml` that `pnpm install` writes, with its settings and overrides as they are;
-- take versions published at least 32 hours ago (`minimum-release-age` in `.npmrc`);
-- for a new runtime dependency, add it with its licence to the list in Settings → About (`src/options/licences.ts`); a unit test checks it.
+If you think you know the cause, tell us in a few lines. Say if it is a guess.
 
-Say in the pull request why the dependency is needed. The maintainers decide whether a new one is taken, and a version with a known high or critical advisory is not.
+> **Bad:** The agent's interaction subsystem exhibits suboptimal robustness when handling dynamic form elements, potentially due to a race condition.
+>
+> **Good:** The agent picks the wrong date on example.com/booking. My prompt was "Book a room for March 5". It clicks March 4, 3 out of 3 tries. Nanobrowser 0.3.0, Windows 11, Chrome 150, Anthropic claude-sonnet-5-6.
 
-## Local development
+### A good idea
 
-Use Node.js 24 LTS (v24.22.1 or higher, see `engines` in `package.json`) and pnpm 10. The exact pnpm version is pinned in `package.json`: run `corepack enable` once, or use `corepack pnpm <script>`, and the pinned version is used.
+- **The problem.** Describe a real task you tried, and what was difficult or impossible.
+- **What you want Nanobrowser to do.** You don't need to say how to build it.
+- **Your workaround**, if you have one.
 
-```bash
-corepack enable # skip if pnpm 10 is already installed
-pnpm install
-pnpm dev
-```
+### What we may close
 
-Load the repository's `dist/` folder as an unpacked extension in Chrome or Edge (`chrome://extensions` or `edge://extensions`, Developer mode, Load unpacked). WXT rebuilds as you edit and reloads the extension.
+- AI slop: long, vague or unchecked text.
+- Bugs we can't reproduce, after we have asked for details.
+- Issues with several bugs or ideas in them.
 
-| Command               | What it does                                                 |
-| --------------------- | ------------------------------------------------------------ |
-| `pnpm build`          | Production build into `dist/`                                |
-| `pnpm zip`            | Production build, packed into `dist-zip/nanobrowser-<version>.zip` |
-| `pnpm type-check`     | TypeScript checks                                            |
-| `pnpm lint`           | ESLint, including the import rules between the parts of the code |
-| `pnpm test`           | Unit tests                                                   |
-| `pnpm prettier`       | Format the repository                                        |
-| `pnpm install-chrome` | Install Chrome for Testing for the automated browser checks  |
-| `pnpm autorun <check>` | Run browser checks headless against the local test pages, for example `pnpm autorun scenarios` |
-
-Before you open a pull request, make sure `pnpm prettier`, `pnpm lint`, `pnpm type-check` and `pnpm test` pass. CI runs the same checks, and a build, on a pull request once a maintainer approves the run. The browser checks (`pnpm autorun`) are run by maintainers by hand.
-
-[AGENTS.md](AGENTS.md) (also `CLAUDE.md`) describes the layout of the code, the design rules that are not open for change, and the working rules. Please read it before a larger change. It is also the guide for AI coding assistants.
-
-## How can I contribute?
-
-### Reporting bugs
-
-- Search the existing issues first.
-- Include a clear description, the steps to reproduce, your environment (OS, browser and its version, Nanobrowser version), the provider and model you used, and screenshots if they help.
-- Never include API keys, passwords or other secrets.
-
-### Suggesting enhancements
-
-- Open an issue with a clear title and a detailed description.
-- Explain why the enhancement would be useful.
-
-### Code contributions
-
-1. Follow the existing code style (Prettier and ESLint enforce most of it).
-2. Keep each pull request to one change.
-3. Add unit tests for pure functions, and a test page and scenario for anything that needs a browser.
-4. Write clear commit messages in the present tense ("Add feature", not "Added feature").
-5. If your change affects what `README.md`, `PRIVACY.md`, `SECURITY.md` or this guide says, update it in the same pull request. For any other document, open an issue.
-6. Respond to review comments.
+If we close your issue, you are welcome to post a clearer one.
 
 ## Security
 
-Please do not report security vulnerabilities in public issues. See [SECURITY.md](SECURITY.md).
+Do not report security problems in public issues. See [SECURITY.md](SECURITY.md).
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the project's [Apache License 2.0](LICENSE).
+Nanobrowser uses the [Apache License 2.0](LICENSE). Anything you submit for us to include in Nanobrowser, such as code in an issue, is under the same license.

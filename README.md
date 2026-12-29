@@ -103,7 +103,7 @@ You can also set a site to **Allow** (go ahead in both modes), **Ask** (ask in b
 
 ## 🔧 Build from Source
 
-1. **Prerequisites:** [Node.js](https://nodejs.org/) 24 LTS and [pnpm](https://pnpm.io/installation) 10 (`corepack` switches to the pinned 10.34.7).
+1. **Prerequisites:** [Node.js](https://nodejs.org/) 24 LTS (24.22.1 or newer) and [pnpm](https://pnpm.io/installation) 10 (`corepack` switches to the pinned 10.34.7).
 
 2. **Clone and build:**
 
@@ -146,11 +146,11 @@ The layer talks to the page only through Chrome's `chrome.debugger` API, and use
 
 ## 🤝 Contributing
 
-Contributions of all kinds are welcome:
-
+- **Report a bug or suggest an idea:** [open an issue](https://github.com/nanobrowser/nanobrowser/issues/new/choose). See [what makes a good issue](CONTRIBUTING.md#what-makes-a-good-issue). When your idea, or a fix for the bug you reported, is released, we thank you in the release notes.
 - **Share prompts and use cases** on our [Discord server](https://discord.gg/NN3ABHggMK).
 - **Give feedback** on how Nanobrowser works for you, on [Discord](https://discord.gg/NN3ABHggMK) or in [GitHub Discussions](https://github.com/nanobrowser/nanobrowser/discussions).
-- **Contribute code**: read [CONTRIBUTING.md](CONTRIBUTING.md), then open a pull request for a bug fix or a feature. [CONTRIBUTING.md](CONTRIBUTING.md#what-a-pull-request-may-not-change) says which files a pull request may not change; ask for a change to one of them in an issue.
+
+Only collaborators can open pull requests. See [why we ask for issues](CONTRIBUTING.md#why-we-ask-for-issues).
 
 ## 🔒 Security
 
@@ -160,7 +160,7 @@ If you find a security vulnerability, please **do not** disclose it in public is
 
 - [Discord](https://discord.gg/Be9BQ6KPdm): chat with the team and the community
 - [X](https://x.com/nanobrowser_ai): updates and announcements
-- [GitHub Discussions](https://github.com/nanobrowser/nanobrowser/discussions): ideas and questions
+- [GitHub Discussions](https://github.com/nanobrowser/nanobrowser/discussions): questions and general discussion
 
 ## 👏 Acknowledgments
 

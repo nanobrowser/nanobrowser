@@ -6,15 +6,29 @@ body:
   - type: markdown
     attributes:
       value: |
-        If you are unsure if the docs are relevant or needed, please open up a discussion first.
+        - Write about one page or topic, in short and simple sentences.
+        - Using AI is fine. AI slop is not. Check what AI wrote before you post it.
+        - Remove API keys, passwords and personal data.
+
+        See [What makes a good issue](https://github.com/nanobrowser/nanobrowser/blob/master/CONTRIBUTING.md#what-makes-a-good-issue). When your change is released, we thank you in the release notes.
+
+        If you only have a question, start a [discussion](https://github.com/nanobrowser/nanobrowser/discussions) instead.
   - type: textarea
     attributes:
       label: Describe the change
       description: |
-        Please describe the documentation you want to change or add, and if it is for end-users or contributors.
+        Which page should change, and what should it say?
     validations:
       required: true
   - type: textarea
     attributes:
       label: Additional context
-      description: Add any other context to the feature (like screenshots, resources)
+      description: Optional. Add links or screenshots if they help.
+
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Before you submit
+      options:
+        - label: I checked everything in this issue myself, and I kept it short and clear.
+          required: true
