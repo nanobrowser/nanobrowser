@@ -469,5 +469,7 @@
   "models.noReasoning": "不推理",
   "notice.reasoningDropped": "此模型不接受推理设置；将不使用该设置继续。",
   "notice.imagesDropped": "此模型不接受图片；将不使用图片继续。",
-  "notice.stopped": "已停止 · 接下来要 Nanobrowser 做什么？"
+  "notice.stopped": "已停止 · 接下来要 Nanobrowser 做什么？",
+  "general.pauseOnInputHint": "智能体工作时，如果您在页面中点击、输入或滚动，运行会暂停。按“继续”即可恢复。",
+  "general.pauseOnInput": "我操作页面时暂停"
 }

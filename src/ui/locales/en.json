@@ -469,5 +469,7 @@
   "models.noReasoning": "does not reason",
   "notice.reasoningDropped": "This model did not take the reasoning setting; continuing without it.",
   "notice.imagesDropped": "This model did not take images; continuing without them.",
-  "notice.stopped": "Stopped · What should Nanobrowser do instead?"
+  "notice.stopped": "Stopped · What should Nanobrowser do instead?",
+  "general.pauseOnInputHint": "When you click, type or scroll in the page while the agent works, the run pauses. Press Resume to continue.",
+  "general.pauseOnInput": "Pause when I use the page"
 }
