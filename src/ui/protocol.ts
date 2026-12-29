@@ -54,6 +54,8 @@ export type PanelCommand =
   | { type: 'unqueue'; conversationId: string; id: string }
   | { type: 'new-chat'; tabId: number }
   | { type: 'compact'; conversationId: string }
+  /** A slash command the layer runs with no model call (scroll, back, reload, tabs and so on). */
+  | { type: 'instant'; tabId: number; conversationId: string | null; text: string }
   | { type: 'stop' | 'resume' | 'continue'; conversationId: string }
   | { type: 'answer'; promptId: string; answer: unknown }
   | { type: 'edit' | 'restart'; conversationId: string; entryId: string; text?: string }

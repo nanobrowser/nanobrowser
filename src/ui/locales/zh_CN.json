@@ -469,5 +469,13 @@
   "models.noReasoning": "不推理",
   "notice.reasoningDropped": "此模型不接受推理设置；将不使用该设置继续。",
   "notice.imagesDropped": "此模型不接受图片；将不使用图片继续。",
-  "notice.stopped": "已停止 · 接下来要 Nanobrowser 做什么？"
+  "notice.stopped": "已停止 · 接下来要 Nanobrowser 做什么？",
+  "launcher.cmd.scroll-top": "滚动到顶部",
+  "launcher.cmd.scroll-bottom": "滚动到底部",
+  "launcher.cmd.tabs": "列出此对话的标签页",
+  "launcher.cmd.back": "返回上一页",
+  "launcher.cmd.reload": "重新载入此页",
+  "launcher.cmd.scroll-down": "向下滚动一页",
+  "launcher.cmd.scroll-up": "向上滚动一页",
+  "launcher.cmd.forward": "前进到下一页"
 }
