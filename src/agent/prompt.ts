@@ -8,6 +8,8 @@ export interface PromptOptions {
   tools?: string[];
   /** The user's custom instructions; at most CUSTOM_INSTRUCTIONS_MAX characters are sent. */
   customInstructions?: string;
+  /** Guide-only mode: the agent does not act on the page. */
+  guideMode?: boolean;
 }
 
 /** The contract for untrusted content. */
@@ -90,6 +92,18 @@ function toolGuide(tools: string[]): string {
 /** The agent's prompt. */
 export function agentSystemPrompt(options: PromptOptions = {}): string {
   const sections = [ROLE, CONTRACT, PERMISSIONS, toolGuide(options.tools ?? [])];
+  if (options.guideMode) {
+    sections.push(
+      [
+        '## Guide-only mode',
+        '',
+        'The user turned on Guide mode: you cannot change the page.',
+        'You can observe it with snapshot, find, read and screenshot.',
+        'To show a step, call the tool you would use (click, set, type, fill_form, navigate and so on). It is not run: the extension highlights the target on the page and shows the step to the user.',
+        'Show one step at a time, then call done with outcome "partial" and a short instruction for the user.',
+      ].join('\n'),
+    );
+  }
   const custom = options.customInstructions?.trim().slice(0, CUSTOM_INSTRUCTIONS_MAX).trim();
   if (custom) {
     // The user's own words, from Settings → Memory; no tool writes them.
