@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityLine, maskArgs } from '../activity-label';
+import { activityLine, formatDuration, maskArgs } from '../activity-label';
 import type { ToolRow } from '@src/ui/protocol';
 import { runRows } from '@src/ui/protocol';
 
@@ -96,5 +96,14 @@ describe('the rows of a run', () => {
   it('keeps a done that was refused or skipped, and shows nothing for a done alone', () => {
     expect(runRows([done('failed'), done('skipped')]).map(r => r.status)).toEqual(['failed', 'skipped']);
     expect(runRows([done('done')])).toEqual([]);
+  });
+});
+
+describe('formatDuration', () => {
+  it('shows milliseconds under a second and seconds after', () => {
+    expect(formatDuration(0)).toBe('0 ms');
+    expect(formatDuration(850)).toBe('850 ms');
+    expect(formatDuration(1200)).toBe('1.2 s');
+    expect(formatDuration(15000)).toBe('15.0 s');
   });
 });
