@@ -469,5 +469,18 @@
   "models.noReasoning": "does not reason",
   "notice.reasoningDropped": "This model did not take the reasoning setting; continuing without it.",
   "notice.imagesDropped": "This model did not take images; continuing without them.",
-  "notice.stopped": "Stopped · What should Nanobrowser do instead?"
+  "notice.stopped": "Stopped · What should Nanobrowser do instead?",
+  "persona.use": "Use",
+  "persona.active": "In use",
+  "persona.new": "New persona",
+  "persona.error.name": "Give the persona a name.",
+  "persona.delete": "Delete persona",
+  "persona.name": "Name",
+  "persona.hint": "Saved instruction sets for how the agent should talk and work. The one in use is added to every conversation.",
+  "persona.none": "None",
+  "persona.error.text": "Write 1 to 4,000 characters of instructions.",
+  "persona.title": "Personas",
+  "persona.instructions": "Instructions",
+  "persona.inUse": "In use",
+  "persona.clear": "Clear"
 }

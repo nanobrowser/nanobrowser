@@ -469,5 +469,18 @@
   "models.noReasoning": "不推理",
   "notice.reasoningDropped": "此模型不接受推理設定；將不使用該設定繼續。",
   "notice.imagesDropped": "此模型不接受圖片；將不使用圖片繼續。",
-  "notice.stopped": "已停止 · 接下來要 Nanobrowser 做什麼？"
+  "notice.stopped": "已停止 · 接下來要 Nanobrowser 做什麼？",
+  "persona.use": "使用",
+  "persona.active": "正在使用",
+  "persona.new": "新增角色設定",
+  "persona.error.name": "請填寫角色設定的名稱。",
+  "persona.delete": "刪除角色設定",
+  "persona.name": "名稱",
+  "persona.hint": "儲存智慧代理的說話和工作方式。正在使用的一組會加入每次對話。",
+  "persona.none": "無",
+  "persona.error.text": "請填寫 1 到 4000 個字元的說明。",
+  "persona.title": "角色設定",
+  "persona.instructions": "說明",
+  "persona.inUse": "正在使用",
+  "persona.clear": "取消使用"
 }
