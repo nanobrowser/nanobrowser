@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { listModels, MAX_CONTEXT_WINDOW, MIN_CONTEXT_WINDOW } from '@src/llm';
 import type { ConnectionResult, ModelList, ProviderKind } from '@src/llm';
+import type { ProxyEnv } from '@src/llm/proxy';
 import type { ReasoningEffort } from '@src/llm/catalogue';
 import {
   autoWindow,
@@ -394,6 +395,72 @@ function ChoiceMenu({
 }
 
 /** One line of a provider: a muted name at the left, the field or fields at the right. */
+function setProxy(id: string, patch: Partial<ProxyEnv>): Promise<void> {
+  return providersStorage.set(list =>
+    list.map(p => {
+      if (p.id !== id) return p;
+      const proxy: ProxyEnv = { ...p.proxy, ...patch };
+      for (const key of Object.keys(proxy) as Array<keyof ProxyEnv>) if (!proxy[key]?.trim()) delete proxy[key];
+      const rest: ProviderConfig = { ...p };
+      delete rest.proxy;
+      return Object.keys(proxy).length ? { ...rest, proxy } : rest;
+    }),
+  );
+}
+
+/** HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and NO_PROXY for one provider's calls. */
+function ProxyFields({ provider }: { provider: ProviderConfig }) {
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  useEffect(() => {
+    void chrome.permissions
+      ?.contains({ permissions: ['proxy'] })
+      .then(setAllowed)
+      .catch(() => setAllowed(false));
+  }, []);
+  const field = (key: keyof ProxyEnv, label: MessageKey, placeholder: string) => (
+    <label className="flex flex-col gap-1 text-xs text-nb-muted">
+      {t(label)}
+      <Input
+        aria-label={t(label)}
+        className="w-full sm:max-w-sm"
+        value={provider.proxy?.[key] ?? ''}
+        placeholder={placeholder}
+        onChange={e => void setProxy(provider.id, { [key]: e.target.value })}
+      />
+    </label>
+  );
+  return (
+    <div className="sm:col-span-2">
+      <details className="rounded border border-nb-border p-2 text-sm">
+        <summary className="cursor-pointer">{t('models.proxy')}</summary>
+        <p className="mt-1 text-xs text-nb-muted">{t('models.proxyHint')}</p>
+        <div className="mt-2 flex flex-col gap-2">
+          {field('httpProxy', 'models.proxyHttp', 'http://127.0.0.1:8080')}
+          {field('httpsProxy', 'models.proxyHttps', 'http://127.0.0.1:8080')}
+          {field('allProxy', 'models.proxyAll', 'socks5://127.0.0.1:1080')}
+          {field('noProxy', 'models.proxyNo', 'localhost, .internal.example')}
+          {allowed === false ? (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                onClick={() => {
+                  void chrome.permissions
+                    ?.request({ permissions: ['proxy'] })
+                    .then(ok => setAllowed(!!ok))
+                    .catch(() => setAllowed(false));
+                }}>
+                {t('models.proxyAllow')}
+              </Button>
+              <span className="text-xs text-nb-muted">{t('models.proxyNotAllowed')}</span>
+            </div>
+          ) : null}
+          {allowed === true ? <span className="text-xs text-nb-muted">{t('models.proxyAllowed')}</span> : null}
+        </div>
+      </details>
+    </div>
+  );
+}
+
 function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
@@ -594,6 +661,7 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
             />
           </Line>
         ) : null}
+        <ProxyFields provider={provider} />
         <Line label={t('models.models')}>
           {provider.models.length ? (
             <ul className="mb-2 flex flex-wrap gap-2" aria-label={t('models.models')}>
