@@ -26,6 +26,11 @@ async function base64(blob: Blob): Promise<string> {
   return btoa(binary);
 }
 
+function isUploadOnly(blob: StoredBlob): boolean {
+  const kind = attachmentKind(blob.name, blob.mimeType);
+  return 'kind' in kind && kind.kind === 'upload-only';
+}
+
 export type Wrap = (text: string, source: { attachment: string }) => string;
 
 /**
@@ -59,7 +64,7 @@ export async function attachmentParts(
     out.push({
       type: 'text',
       text: note(
-        `files attached to this message: ${files.map(b => `${quote(b.name, 120)} (id ${b.id}, ${b.mimeType || 'unknown type'}, ${b.size} bytes)`).join('; ')}.`,
+        `files attached to this message: ${files.map(b => `${quote(b.name, 120)} (id ${b.id}, ${b.mimeType || 'unknown type'}, ${b.size} bytes${isUploadOnly(b) ? ', upload only' : ''})`).join('; ')}.`,
       ),
       attached: { kind: 'file', label: files.map(b => `${quote(b.name, 120)} · id ${b.id}`).join('; ') },
     });
@@ -67,6 +72,7 @@ export async function attachmentParts(
   for (const blob of files) {
     const kind = attachmentKind(blob.name, blob.mimeType);
     if (!('kind' in kind)) continue;
+    if (kind.kind === 'upload-only') continue;
     if (kind.kind === 'image') {
       if (options.vision)
         out.push({ type: 'image', data: await base64(blob.data), mediaType: blob.mimeType, note: ATTACHED_IMAGE_LINE });

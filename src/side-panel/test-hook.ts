@@ -51,6 +51,15 @@ export function installTestHook(tabId: number, target: 'panel' | 'options' = 'pa
             : {}),
         });
       }
+      case 'select-reply-pdf': {
+        const picker = document.querySelector<HTMLInputElement>('input[accept=".pdf,application/pdf"]');
+        if (!picker) return sendResponse({ ok: false });
+        const files = new DataTransfer();
+        files.items.add(new File([message.text], 'resume.pdf', { type: 'application/pdf' }));
+        picker.files = files.files;
+        picker.dispatchEvent(new Event('change', { bubbles: true }));
+        return sendResponse({ ok: true });
+      }
       case 'drop-files': {
         // Files dropped on the composer, as a user would drag them in.
         const transfer = new DataTransfer();

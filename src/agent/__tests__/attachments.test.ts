@@ -26,15 +26,15 @@ async function file(conversationId: string, name: string, mimeType: string, cont
 }
 
 describe('what can be attached', () => {
-  it('takes images and text files, and refuses PDF, Office and other files with the reason', () => {
+  it('takes images and text files, and accepts upload-only PDFs and refuses Office and other files with the reason', () => {
     expect(attachmentKind('a.png', 'image/png')).toEqual({ kind: 'image' });
     expect(attachmentKind('notes.md', '')).toEqual({ kind: 'text' });
     expect(attachmentKind('data.csv', 'text/csv')).toEqual({ kind: 'text' });
     expect(attachmentKind('cfg.json', 'application/json')).toEqual({ kind: 'text' });
     expect(attachmentKind('report.pdf', 'application/pdf')).toMatchObject({
-      refused: expect.stringContaining('PDF and Office'),
+      kind: 'upload-only',
     });
-    expect(attachmentKind('plan.docx', '')).toMatchObject({ refused: expect.stringContaining('PDF and Office') });
+    expect(attachmentKind('plan.docx', '')).toMatchObject({ refused: expect.stringContaining('Office') });
     expect(attachmentKind('app.zip', 'application/zip')).toMatchObject({
       refused: expect.stringContaining('Only images'),
     });

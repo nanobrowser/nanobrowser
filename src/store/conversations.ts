@@ -1,6 +1,7 @@
 // Conversations as append-only entry trees. The active branch is the path from the root to the conversation's leaf.
 // Each write is awaited until its transaction completes, so an entry the caller was told about is on disk (the intent
 // record before a mutation relies on this).
+import { MAX_CONVERSATION } from './attachments';
 import { db } from './db';
 import type { Conversation, Entry, EntryBody, PermissionMode, RunRecord, StoredBlob } from './types';
 
@@ -170,6 +171,17 @@ export async function listRuns(): Promise<RunRecord[]> {
 
 export async function putBlob(blob: StoredBlob): Promise<void> {
   await (await db()).put('blobs', blob);
+}
+
+export async function storeReplyPdf(blob: StoredBlob): Promise<boolean> {
+  const tx = (await db()).transaction(['conversations', 'blobs'], 'readwrite');
+  const files = tx.objectStore('blobs');
+  const owner = await tx.objectStore('conversations').getKey(blob.conversationId);
+  const existing = await files.index('conversationId').getAll(blob.conversationId);
+  const fits = !!owner && existing.reduce((total, file) => total + file.size, blob.size) <= MAX_CONVERSATION;
+  if (fits) await files.add(blob);
+  await tx.done;
+  return fits;
 }
 
 export async function getBlob(id: string): Promise<StoredBlob | undefined> {
