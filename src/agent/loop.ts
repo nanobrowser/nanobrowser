@@ -68,6 +68,8 @@ export interface LoopOptions {
   signal: AbortSignal;
   emit: (event: AgentEvent) => void;
   turnCap: number;
+  /** Single-tab mode: the agent may not open, close or switch tabs. */
+  singleTab?: boolean;
   /** The conversation's mode, for the page header; only the user changes it. */
   mode?: () => PermissionMode;
   now?: () => Date;
@@ -520,6 +522,14 @@ export class AgentLoop {
       return { call, kind, isError: true, text: `error: ${call.toolName} is not available in this run.` };
     }
     const args = (call.input ?? {}) as Record<string, unknown>;
+    if (this.options.singleTab && call.toolName === 'tabs' && args.action !== 'list') {
+      return {
+        call,
+        kind,
+        isError: true,
+        text: "refused: single-tab mode is on; work only in this conversation's current tab. Do not open, close or switch tabs.",
+      };
+    }
     if (call.toolName === 'tabs' && args.action === 'close') {
       const tabId = (args.tabId as number | undefined) ?? this.#activeTab;
       if (this.#debt.some(d => d.state === 'open' && d.tabId === tabId)) {

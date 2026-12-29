@@ -469,5 +469,7 @@
   "models.noReasoning": "does not reason",
   "notice.reasoningDropped": "This model did not take the reasoning setting; continuing without it.",
   "notice.imagesDropped": "This model did not take images; continuing without them.",
-  "notice.stopped": "Stopped · What should Nanobrowser do instead?"
+  "notice.stopped": "Stopped · What should Nanobrowser do instead?",
+  "general.singleTab": "Single-tab mode",
+  "general.singleTabHint": "The agent works only in the current tab and never opens, closes or switches tabs."
 }
