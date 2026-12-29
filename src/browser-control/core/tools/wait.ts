@@ -8,7 +8,7 @@ import { resolveTarget } from '../interaction/resolve';
 import { withPageState } from './navigate';
 import { quote } from '../text';
 
-const POLL_MS = 100;
+const POLL_MS = 50;
 const DEFAULT_TIMEOUT_MS = 5_000;
 /** A target that cannot be resolved is not in the page: the page has not rendered it yet, or has removed it. */
 const ABSENT = new Set(['NO_MATCH', 'NODE_DETACHED', 'STALE_DOCUMENT', 'FRAME_DETACHED']);
