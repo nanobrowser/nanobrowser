@@ -2,6 +2,7 @@
 // offered to vision models only, and page script, devtools and uploads from a path are not in the list at all.
 import { argsJsonSchema, isReadOnly, TOOL_SPECS } from '@src/browser-control';
 import type { ToolDefinition } from '@src/llm';
+import { MEMORY_TEXT_MAX } from '@src/store/memory';
 import { READ_ATTACHMENT_TOOL } from './attachments';
 import { SAVE_FILE_TOOL } from './save-file';
 
@@ -96,6 +97,37 @@ export const DONE_TOOL: AgentTool = {
   },
 };
 
+export const REMEMBER_TOOL: AgentTool = {
+  name: 'remember',
+  source: 'agent',
+  group: 'working',
+  description:
+    'Save a short note to keep in later conversations: a preference, a fact about the user, or how they want something done. Never save passwords, card numbers, codes or other secrets.',
+  parameters: {
+    type: 'object',
+    properties: {
+      text: { type: 'string', description: `The note, up to ${MEMORY_TEXT_MAX} characters` },
+    },
+    required: ['text'],
+    additionalProperties: false,
+  },
+};
+
+export const FORGET_TOOL: AgentTool = {
+  name: 'forget',
+  source: 'agent',
+  group: 'working',
+  description: 'Delete one saved note by its id, when it is wrong or the user asks to remove it.',
+  parameters: {
+    type: 'object',
+    properties: {
+      id: { type: 'string', description: 'The id of the note to delete' },
+    },
+    required: ['id'],
+    additionalProperties: false,
+  },
+};
+
 /** Every tool the agent can have, before switches and capabilities. */
 export function allTools(agentTools: AgentTool[] = []): AgentTool[] {
   const layer = TOOL_SPECS.filter(spec => spec.available && !NOT_OFFERED.has(spec.name) && GROUPS[spec.name]).map(
@@ -111,7 +143,7 @@ export function allTools(agentTools: AgentTool[] = []): AgentTool[] {
         ),
       }) satisfies AgentTool,
   );
-  return [...layer, DONE_TOOL, READ_ATTACHMENT_TOOL, SAVE_FILE_TOOL, ...agentTools];
+  return [...layer, DONE_TOOL, READ_ATTACHMENT_TOOL, SAVE_FILE_TOOL, REMEMBER_TOOL, FORGET_TOOL, ...agentTools];
 }
 
 /**
@@ -132,6 +164,7 @@ export function toolsForRun(options: {
 /** The kind of a call, for the execution policy. `tabs select` is ordered as a mutation. */
 export function kindOf(tool: string, args: Record<string, unknown>): ToolKind {
   if (tool === 'done' || tool === 'ask_user') return 'control';
+  if (tool === 'remember' || tool === 'forget') return 'read';
   if (tool === 'wait') return 'wait';
   if (tool === 'save_file') return 'state';
   if (tool === 'read_attachment') return 'read';

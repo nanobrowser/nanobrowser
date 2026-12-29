@@ -56,6 +56,7 @@ import { checkSave } from '@src/agent/save-file';
 import { conversationMarkdown, exportName } from '@src/agent/export';
 import { isBlockedSite, quote } from '@src/browser-control';
 import { clearShortcuts, isStartUrl } from '@src/store/shortcuts';
+import { checkMemory, memoryStorage } from '@src/store/memory';
 import { OLD_KEYS, UPGRADE_KEY, deleteOldChats } from '@src/store/legacy';
 import { upgradeFromOldVersion } from './upgrade';
 import { WHATS_NEW_KEY } from '@src/store/whats-new';
@@ -733,6 +734,7 @@ export class RunManager {
       for (const c of await listConversations()) await this.#delete(c.id, false);
       await deleteEverything();
       await clearShortcuts();
+      await memoryStorage.set([]);
       // The old conversations go first: with them still there and the upgrade record gone, a worker start in between
       // would run the move again.
       await deleteOldChats();
@@ -1003,8 +1005,32 @@ export class RunManager {
     call: ToolCallRequest,
     signal: AbortSignal,
   ): Promise<{ text: string; isError: boolean }> {
-    if (call.toolName !== 'save_file') return { text: `error: ${call.toolName} is not available.`, isError: true };
     const args = (call.input ?? {}) as Record<string, unknown>;
+    if (call.toolName === 'remember') {
+      const existing = await memoryStorage.get();
+      const check = checkMemory(typeof args.text === 'string' ? args.text : '', existing);
+      if (!check.ok) return { text: `error INVALID_ARGUMENT (nothing saved)\n${check.reason}`, isError: true };
+      if (existing.some(n => n.text.toLowerCase() === check.text.toLowerCase())) {
+        return { text: `remember · already saved: ${check.text}`, isError: false };
+      }
+      const note = { id: newId(), text: check.text, createdAt: new Date().toISOString() };
+      await memoryStorage.set([...existing, note]);
+      return { text: `remember · saved: ${note.text}`, isError: false };
+    }
+    if (call.toolName === 'forget') {
+      const id = typeof args.id === 'string' ? args.id : '';
+      const existing = await memoryStorage.get();
+      const found = existing.find(n => n.id === id);
+      if (!found) {
+        return {
+          text: `error NOT_FOUND (nothing deleted)\nThere is no saved note with id ${JSON.stringify(id)}.`,
+          isError: true,
+        };
+      }
+      await memoryStorage.set(existing.filter(n => n.id !== id));
+      return { text: `forget · deleted: ${found.text}`, isError: false };
+    }
+    if (call.toolName !== 'save_file') return { text: `error: ${call.toolName} is not available.`, isError: true };
     const check = checkSave(args);
     if (!check.ok) return { text: `error INVALID_ARGUMENT (nothing saved)\n${check.reason}`, isError: true };
     const content = String(args.content);
@@ -1299,6 +1325,7 @@ export class RunManager {
         this.#modes.set(conversationId, conversation.mode);
         const session = await this.#openSession(conversationId);
         record.tabs = session.tabIds();
+        const memories = (await memoryStorage.get()).map(m => ({ id: m.id, text: m.text }));
         const tools = toolsForRun({ vision: model.profile.vision });
         const loop = new AgentLoop({
           conversationId,
@@ -1309,6 +1336,7 @@ export class RunManager {
             responseLanguage: settings.responseLanguage,
             tools: tools.map(t => t.name),
             customInstructions: settings.customInstructions,
+            memories,
           }),
           tools,
           mode: () => this.#modes.get(conversationId) ?? conversation.mode,
