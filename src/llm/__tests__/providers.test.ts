@@ -223,6 +223,20 @@ describe('providers', () => {
     expect(r.url).toBe('https://openrouter.ai/api/v1/chat/completions');
     expect(r.headers.get('x-title')).toBe('Nanobrowser');
   });
+
+  it('sends custom headers on an OpenAI-compatible provider, beside its key', async () => {
+    const r = await capture({
+      kind: 'openai-compatible',
+      modelName: 'my-model',
+      baseUrl: 'https://gateway.example/v1',
+      apiKey: 'k',
+      headers: { 'X-API-Key': 'abc', 'X-Title': 'My App' },
+    });
+    expect(r.headers.get('authorization')).toBe('Bearer k');
+    expect(r.headers.get('x-api-key')).toBe('abc');
+    expect(r.headers.get('x-title')).toBe('My App');
+  });
+
 });
 
 describe('redactingFetch', () => {

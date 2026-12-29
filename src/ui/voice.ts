@@ -21,7 +21,13 @@ export function voiceSetup(
   const provider = ref ? findProvider(providers, ref.providerId) : null;
   const apiKey = provider ? keys[provider.id]?.trim() : '';
   if (!ref || !provider || !apiKey || !voiceModelsFor(provider.kind).some(m => m.id === ref.model)) return null;
-  return { kind: provider.kind, modelName: ref.model, apiKey, baseUrl: provider.baseUrl };
+  return {
+    kind: provider.kind,
+    modelName: ref.model,
+    apiKey,
+    baseUrl: provider.baseUrl,
+    ...(provider.headers && Object.keys(provider.headers).length ? { headers: provider.headers } : {}),
+  };
 }
 
 /** The language hint sent with a recording: none for 'auto', so the model detects it. */
