@@ -15,6 +15,8 @@ export interface Shortcut {
   startUrl?: string;
   mode?: PermissionMode;
   model?: ModelRef;
+  /** The agent may load this shortcut as a skill when a task matches its description. */
+  expose?: boolean;
 }
 
 export const NAME_MAX = 64;
@@ -56,7 +58,7 @@ export function toSkillMd(s: Shortcut): string {
     '---',
     `name: ${s.name}`,
     `description: ${scalar(s.description.replace(/\s+/g, ' ').trim())}`,
-    'disable-model-invocation: true',
+    `disable-model-invocation: ${s.expose ? 'false' : 'true'}`,
     'user-invocable: true',
   ];
   const meta: string[] = [];
@@ -124,6 +126,7 @@ export function parseSkillMd(text: string): Shortcut | null {
     name,
     description: str(yaml.description) ?? '',
     text: match[2].replace(/\s+$/, ''),
+    ...(str(yaml['disable-model-invocation']) === 'false' ? { expose: true } : {}),
     ...(startUrl && isStartUrl(startUrl) ? { startUrl } : {}),
     ...(mode === 'ask' || mode === 'auto' ? { mode } : {}),
     ...(provider && model ? { model: { providerId: provider, model } } : {}),

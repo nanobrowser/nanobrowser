@@ -96,6 +96,31 @@ export const DONE_TOOL: AgentTool = {
   },
 };
 
+/** A saved shortcut the user let the agent load as a skill. */
+export interface SkillListing {
+  name: string;
+  description: string;
+}
+
+/** The `skill` tool: the agent loads one saved skill by name. */
+export function skillTool(skills: SkillListing[]): AgentTool {
+  return {
+    name: 'skill',
+    source: 'agent',
+    group: 'reading',
+    description:
+      "Load one of the user's saved skills by name and follow its instructions. Call it when the task matches a skill's description, before acting on the page.",
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', enum: skills.map(s => s.name), description: 'The name of the skill to load' },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+  };
+}
+
 /** Every tool the agent can have, before switches and capabilities. */
 export function allTools(agentTools: AgentTool[] = []): AgentTool[] {
   const layer = TOOL_SPECS.filter(spec => spec.available && !NOT_OFFERED.has(spec.name) && GROUPS[spec.name]).map(
@@ -122,9 +147,11 @@ export function allTools(agentTools: AgentTool[] = []): AgentTool[] {
 export function toolsForRun(options: {
   disabled?: readonly string[];
   vision: boolean;
+  skills?: SkillListing[];
   agentTools?: AgentTool[];
 }): AgentTool[] {
-  return allTools(options.agentTools).filter(
+  const extra = [...(options.skills?.length ? [skillTool(options.skills)] : []), ...(options.agentTools ?? [])];
+  return allTools(extra).filter(
     t => (t.required || !options.disabled?.includes(t.name)) && (t.name !== 'screenshot' || options.vision),
   );
 }
@@ -132,6 +159,7 @@ export function toolsForRun(options: {
 /** The kind of a call, for the execution policy. `tabs select` is ordered as a mutation. */
 export function kindOf(tool: string, args: Record<string, unknown>): ToolKind {
   if (tool === 'done' || tool === 'ask_user') return 'control';
+  if (tool === 'skill') return 'read';
   if (tool === 'wait') return 'wait';
   if (tool === 'save_file') return 'state';
   if (tool === 'read_attachment') return 'read';
