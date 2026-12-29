@@ -2,7 +2,7 @@
 // version to the next.
 import { openDB } from 'idb';
 import type { DBSchema, IDBPDatabase } from 'idb';
-import type { Conversation, Entry, RunRecord, StoredBlob, StoredShortcut } from './types';
+import type { Conversation, Entry, RunRecord, StoredBlob, StoredPlaybook, StoredShortcut } from './types';
 
 export interface NanoDB extends DBSchema {
   conversations: { key: string; value: Conversation; indexes: { updatedAt: string } };
@@ -10,10 +10,11 @@ export interface NanoDB extends DBSchema {
   runs: { key: string; value: RunRecord; indexes: { status: string } };
   blobs: { key: string; value: StoredBlob; indexes: { conversationId: string } };
   shortcuts: { key: string; value: StoredShortcut };
+  playbooks: { key: string; value: StoredPlaybook };
 }
 
 export const DB_NAME = 'nanobrowser';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 let opening: Promise<IDBPDatabase<NanoDB>> | null = null;
 
@@ -27,6 +28,7 @@ export function db(): Promise<IDBPDatabase<NanoDB>> {
         database.createObjectStore('blobs', { keyPath: 'id' }).createIndex('conversationId', 'conversationId');
         database.createObjectStore('shortcuts', { keyPath: 'id' });
       }
+      if (oldVersion < 2) database.createObjectStore('playbooks', { keyPath: 'id' });
     },
     blocking() {
       // A newer version is waiting: let it open.

@@ -1,5 +1,6 @@
 // The side panel. A view: it draws the worker's events and sends commands; it holds no state a run depends on, and it
 // never reads the conversation stores.
+import * as Dialog from '@radix-ui/react-dialog';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { capabilityOf, DEFAULT_SETTINGS, keysStorage, providersStorage, settingsStorage } from '@src/store/settings';
 import type { ProviderConfig } from '@src/store/settings';
@@ -30,9 +31,12 @@ import type { PanelCommand } from '@src/ui/protocol';
 import en from '@src/ui/locales/en.json';
 import { installTestHook } from './test-hook';
 import type { SavedShortcut } from '@src/store/shortcuts';
+import type { SavedPlaybook } from '@src/store/playbooks';
 import { useShortcuts } from '@src/ui/shortcuts';
+import { PlaybookEditor, usePlaybooks } from '@src/ui/playbooks';
+import type { PlaybookDraftInput } from '@src/ui/playbooks';
 import { AutoNotice } from '@src/ui/auto-notice';
-import { HistoryIcon, LogoMark, NewChatIcon, SettingsIcon } from '@src/ui/icons';
+import { CloseIcon, HistoryIcon, LogoMark, NewChatIcon, PlaybookIcon, SettingsIcon } from '@src/ui/icons';
 import { websiteUrl } from '@src/ui/links';
 
 const NO_PROVIDERS: ProviderConfig[] = [];
@@ -89,6 +93,14 @@ export function App() {
   const [draftPair, setDraftPair] = useState<LivePair | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const shortcuts = useShortcuts();
+  const playbooks = usePlaybooks();
+  const [playbookDraft, setPlaybookDraft] = useState<{
+    requestId: string;
+    conversationId: string;
+    loading: boolean;
+    draft?: PlaybookDraftInput;
+    error?: string;
+  } | null>(null);
   const [autoNotice, setAutoNotice] = useState(false);
   /** A message held back because it looks like a card number. */
   const [held, setHeld] = useState<string | null>(null);
@@ -176,6 +188,19 @@ export function App() {
         created.onEvent(event => {
           // An export arrives as Markdown for this panel, and is saved as a file.
           if (event.type === 'export') downloadText(event.filename, event.markdown);
+          if (event.type === 'playbook-draft') {
+            setPlaybookDraft(current =>
+              current && current.requestId === event.requestId
+                ? {
+                    ...current,
+                    loading: false,
+                    ...(event.draft
+                      ? { draft: { ...event.draft, sourceConversationId: current.conversationId } }
+                      : { error: event.error || 'playbook.error.draft' }),
+                  }
+                : current,
+            );
+          }
           dispatch(event);
         });
         created.subscribe();
@@ -291,7 +316,13 @@ export function App() {
    */
   const sendMessage = (
     text: string,
-    extra: { mode?: PermissionMode; model?: ModelRef; startUrl?: string; shortcut?: true } = {},
+    extra: {
+      mode?: PermissionMode;
+      model?: ModelRef;
+      startUrl?: string;
+      shortcut?: true;
+      playbookId?: string;
+    } = {},
   ): void => {
     if (!client) return;
     // `/compact` compacts the conversation now, or at the next turn boundary of a run.
@@ -332,6 +363,7 @@ export function App() {
       reasoning,
       ...(extra.startUrl ? { startUrl: extra.startUrl } : {}),
       ...(extra.shortcut ? { shortcut: true as const } : {}),
+      ...(extra.playbookId ? { playbookId: extra.playbookId } : {}),
     });
     setPendingTabs([]);
     setQuotes([]);
@@ -344,9 +376,24 @@ export function App() {
     sendMessage(s.text, active ? {} : { mode: s.mode, model: s.model, startUrl: s.startUrl, shortcut: true });
   };
 
+  const runPlaybook = (p: SavedPlaybook) => {
+    if (!model) return;
+    if (!active && p.mode === 'auto' && mode !== 'auto' && !settings.autoNoticeShown) setAutoNotice(true);
+    sendMessage(p.text, active ? {} : { mode: p.mode, startUrl: p.startUrl, playbookId: p.id });
+  };
+
   const onLaunch = (item: LauncherItem) => {
     if (item.kind === 'shortcut') runShortcut(item.shortcut);
+    else if (item.kind === 'playbook') runPlaybook(item.playbook);
     else sendMessage(`/${item.command}`);
+  };
+
+  /** Asks the worker's model to compress the current conversation into a playbook draft. */
+  const requestPlaybookDraft = () => {
+    if (!client || !state.conversationId) return;
+    const requestId = crypto.randomUUID();
+    setPlaybookDraft({ requestId, conversationId: state.conversationId, loading: true });
+    client.send({ type: 'draft-playbook', conversationId: state.conversationId, requestId });
   };
 
   if (failure) return <p className="p-4 text-sm text-red-700 dark:text-red-300">{failure}</p>;
@@ -377,6 +424,13 @@ export function App() {
         <span className="flex-1" />
         <IconButton label={t('panel.newChat')} onClick={() => newChat(confirmNewChat)}>
           <NewChatIcon />
+        </IconButton>
+        <IconButton
+          label={t('playbook.saveFromChat')}
+          title={active ? t('playbook.busy') : t('playbook.saveFromChat')}
+          disabled={active || !state.conversationId || !state.entries.length}
+          onClick={requestPlaybookDraft}>
+          <PlaybookIcon />
         </IconButton>
         {/* Recent tasks opens once the conversation in this tab stops; other tabs' panels are free. */}
         <IconButton
@@ -568,6 +622,7 @@ export function App() {
         onDraftUsed={() => setDraft('')}
         onSend={sendMessage}
         shortcuts={shortcuts}
+        playbooks={playbooks}
         onLaunch={onLaunch}
         files={files}
         quotes={quotes}
@@ -594,6 +649,36 @@ export function App() {
         onModel={next => choose({ model: next, reasoning })}
         onReasoning={next => model && choose({ model, reasoning: next })}
       />
+      <Dialog.Root open={playbookDraft !== null} onOpenChange={open => !open && setPlaybookDraft(null)}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 bg-black/40" />
+          <Dialog.Content
+            aria-describedby={undefined}
+            className="fixed left-1/2 top-1/2 flex max-h-[calc(100vh-2rem)] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-xl border border-nb-border bg-nb-bg p-5 shadow-pop focus:outline-none sm:p-6">
+            <div className="flex items-center gap-2">
+              <Dialog.Title className="flex-1 text-xl font-semibold">{t('playbook.saveFromChat')}</Dialog.Title>
+              <Dialog.Close
+                className="flex size-8 items-center justify-center rounded-lg text-nb-muted hover:bg-nb-surface hover:text-nb-fg"
+                aria-label={t('common.close')}>
+                <CloseIcon size={18} />
+              </Dialog.Close>
+            </div>
+            {playbookDraft?.loading ? <p className="text-sm text-nb-muted">{t('playbook.drafting')}</p> : null}
+            {playbookDraft?.error ? (
+              <p role="alert" className="text-xs text-red-700 dark:text-red-300">
+                {playbookDraft.error in en ? t(playbookDraft.error as MessageKey) : playbookDraft.error}
+              </p>
+            ) : null}
+            {playbookDraft?.draft ? (
+              <PlaybookEditor
+                key={playbookDraft.requestId}
+                initial={playbookDraft.draft}
+                onDone={() => setPlaybookDraft(null)}
+              />
+            ) : null}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }

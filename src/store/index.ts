@@ -6,6 +6,7 @@ export { createStorage } from './storage';
 export type { Storage } from './storage';
 export { db, closeDb, DB_NAME, DB_VERSION } from './db';
 export * from './shortcuts';
+export * from './playbooks';
 export * from './legacy';
 export * from './whats-new';
 export * from './analytics';

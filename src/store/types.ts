@@ -260,3 +260,19 @@ export interface StoredShortcut {
   pinned: boolean;
   updatedAt: string;
 }
+
+/** A playbook as stored: a reusable procedure learned from a conversation. */
+export interface StoredPlaybook {
+  id: string;
+  name: string;
+  description: string;
+  text: string;
+  startUrl?: string;
+  mode?: PermissionMode;
+  sourceConversationIds: string[];
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  runCount: number;
+  lastRunAt?: string;
+}
