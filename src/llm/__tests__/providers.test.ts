@@ -3,6 +3,7 @@ import {
   bedrockProblem,
   bedrockRegion,
   createModel,
+  promptCacheKey,
   openAICompatibleBaseUrl,
   parseBedrockKey,
   redactingFetch,
@@ -72,8 +73,16 @@ describe('providers', () => {
     const r = await capture({ kind: 'openai', modelName: 'gpt-6-luna', apiKey: 'o' });
     expect(r.url).toBe('https://api.openai.com/v1/responses');
     expect(r.body.store).toBe(false);
+    expect(r.body.prompt_cache_key).toBe(promptCacheKey({ kind: 'openai', modelName: 'gpt-6-luna' }));
     const [done] = r.body.tools as Array<{ type: string; name: string; strict?: boolean }>;
     expect(done).toMatchObject({ type: 'function', name: 'done', strict: false });
+  });
+
+  it('prompt cache keys are stable per provider, model and endpoint and reveal none of them', () => {
+    const a = promptCacheKey({ kind: 'openai', modelName: 'gpt-6-luna', baseUrl: 'https://api.openai.com/v1' });
+    expect(a).toBe(promptCacheKey({ kind: 'openai', modelName: 'gpt-6-luna', baseUrl: 'https://api.openai.com/v1' }));
+    expect(a).toMatch(/^nb-[0-9a-f]{8}$/);
+    expect(a).not.toBe(promptCacheKey({ kind: 'openai', modelName: 'gpt-6-sol' }));
   });
 
   it('OpenAI: a tool call goes back in history without its item id', async () => {
