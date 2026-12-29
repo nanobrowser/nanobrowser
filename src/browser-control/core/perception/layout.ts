@@ -310,6 +310,9 @@ export function layoutSignal(node: LayoutNode, parent: LayoutNode | undefined): 
   if ('contenteditable' in node.attrs && node.attrs.contenteditable !== 'false') return 'contenteditable';
   const tabindex = Number(node.attrs.tabindex);
   if ('tabindex' in node.attrs && Number.isFinite(tabindex) && tabindex >= 0) return 'tabindex';
+  // Sortable lists often delegate the mouse handlers to the list. Only the handle sets its drag cursor.
+  const cursor = node.styles.cursor;
+  if ((cursor === 'grab' || cursor === 'move') && parent?.styles.cursor !== cursor) return 'drag handle';
   if (node.clickable) return 'click listener';
   if (node.styles.cursor === 'pointer' && parent?.styles.cursor !== 'pointer') return 'pointer cursor';
   if (node.scrollable) return 'scrollable';
@@ -318,6 +321,7 @@ export function layoutSignal(node: LayoutNode, parent: LayoutNode | undefined): 
 
 /** The role shown for a layout-only node: from its tag, or what it does. */
 export function layoutRole(node: LayoutNode, signal: string): string {
+  if (signal === 'drag handle') return 'draggable';
   if (signal === 'scrollable') return 'scrollable';
   if (node.tag === 'input')
     return node.attrs.type === 'checkbox' ? 'checkbox' : node.attrs.type === 'radio' ? 'radio' : 'textbox';

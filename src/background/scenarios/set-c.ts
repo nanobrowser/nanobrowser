@@ -2,6 +2,7 @@
 import type { Result, Target } from '@src/browser-control';
 import { FIXTURE_ORIGIN } from '../fixtures-config';
 import { evaluate, sleep } from '../checks/helpers';
+import { setResponder } from '../prompts';
 import { defineScenario, outcome } from './registry';
 import type { ScenarioContext } from './registry';
 
@@ -370,6 +371,85 @@ defineScenario({
       `${r.ok ? 'ok' : r.error?.code}; reachedTarget ${r.receipt?.reachedTarget}; status "${status}"`,
       r.ok && r.receipt?.reachedTarget === true && status === 'Shadow button clicked',
     );
+  },
+});
+
+defineScenario({
+  id: 'C-2.4-drag',
+  set: 'C',
+  title: 'Drag the first row to the last row of a sortable list',
+  covers: 'a trusted press, held moves and one release, the final order and the receipt',
+  async run(ctx) {
+    const tabId = await ctx.open(`${FIXTURE_ORIGIN}/c-sortable.html`);
+    const snap = await ctx.call('snapshot');
+    const r = await ctx.call('drag', {
+      target: { ref: refOf(snap, /draggable "One"/) },
+      to: { role: 'draggable', name: 'Three' },
+      expect: { text: 'Two, Three, One' },
+    });
+    const events = await evaluate<string[]>(tabId, undefined, 'window.events');
+    const order = await evaluate<string>(tabId, undefined, 'document.getElementById("items").innerText');
+    return outcome(
+      'down, several moves, up; no click; Two, Three, One',
+      `${r.error?.message ?? r.receipt?.postcondition?.status}, ${events.join(' ')}, ${order}`,
+      r.ok &&
+        r.receipt?.dispatched === true &&
+        r.receipt.reachedTarget === true &&
+        r.receipt.postcondition?.status === 'met' &&
+        /^down (move ){2,}up$/.test(events.join(' ')) &&
+        order === 'Two\nThree\nOne',
+    );
+  },
+});
+
+defineScenario({
+  id: 'C-2.4-drag-changed',
+  set: 'C',
+  title: 'The drop target turns into Delete while the pointer moves',
+  covers: 'an interrupted drag releases the mouse without delivering a drop or click',
+  async run(ctx) {
+    const tabId = await ctx.open(`${FIXTURE_ORIGIN}/c-sortable.html?swap`);
+    const snap = await ctx.call('snapshot');
+    const r = await ctx.call('drag', {
+      target: { ref: refOf(snap, /draggable "One"/) },
+      to: { ref: refOf(snap, /draggable "Three"/) },
+    });
+    const events = await evaluate<string[]>(tabId, undefined, 'window.events');
+    return outcome(
+      'TARGET_CHANGED after the press, no release seen by the page',
+      `${r.error?.code}: ${events.join(' ')}`,
+      r.error?.code === 'TARGET_CHANGED' && r.error.delivered === true && /^down (move ?)+$/.test(events.join(' ')),
+    );
+  },
+});
+
+defineScenario({
+  id: 'C-2.4-drag-declined',
+  set: 'C',
+  title: 'Decline a drag onto Delete',
+  covers: 'the destination is judged before the mouse button goes down',
+  async run(ctx) {
+    const tabId = await ctx.open(`${FIXTURE_ORIGIN}/c-sortable.html`);
+    await evaluate(tabId, undefined, 'document.getElementById("items").lastElementChild.textContent = "Delete"');
+    const snap = await ctx.call('snapshot');
+    const policy = ctx.session.confirmPolicy;
+    ctx.session.setConfirmPolicy('sensitive');
+    const previous = setResponder((_prompt, answer) => void answer('decline'));
+    try {
+      const r = await ctx.call('drag', {
+        target: { ref: refOf(snap, /draggable "One"/) },
+        to: { ref: refOf(snap, /draggable "Delete"/) },
+      });
+      const events = await evaluate<string[]>(tabId, undefined, 'window.events');
+      return outcome(
+        'USER_DECLINED and no press',
+        `${r.error?.code}, ${events.length} events`,
+        r.error?.code === 'USER_DECLINED' && r.error.delivered === false && events.length === 0,
+      );
+    } finally {
+      setResponder(previous);
+      ctx.session.setConfirmPolicy(policy);
+    }
   },
 });
 

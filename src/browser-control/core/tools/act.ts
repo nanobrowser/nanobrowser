@@ -59,7 +59,7 @@ export function recordDialog(ctx: ToolContext, dialog: DialogInfo): string {
   return detail;
 }
 
-const FRAME_TAGS = ['iframe', 'frame', 'object', 'embed'];
+export const FRAME_TAGS = ['iframe', 'frame', 'object', 'embed'];
 
 export async function click(ctx: ToolContext, args: ClickArgs): Promise<ToolOutcome> {
   assertNoModal(ctx);

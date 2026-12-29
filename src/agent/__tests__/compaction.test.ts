@@ -193,6 +193,7 @@ const SMALL_MODEL_OFF = [
   'handle_dialog',
   'fill_form',
   'hover',
+  'drag',
   'scroll',
   'tabs',
   'ask_user',

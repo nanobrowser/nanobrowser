@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   AskUserArgsSchema,
   ClickArgsSchema,
+  DragArgsSchema,
   FillFormArgsSchema,
   FindArgsSchema,
   HandleDialogArgsSchema,
@@ -117,6 +118,15 @@ export const TOOL_SPECS: ToolSpec[] = [
     name: 'hover',
     description: 'Move the pointer over an element.',
     args: HoverArgsSchema,
+    readOnly: false,
+    capability: 'core',
+    available: true,
+  },
+  {
+    name: 'drag',
+    description:
+      'Drag an element onto another with the left mouse button, for example to reorder a sortable list. Both must be visible together in one frame. Check the resulting order. Does not transfer files or HTML drag data.',
+    args: DragArgsSchema,
     readOnly: false,
     capability: 'core',
     available: true,

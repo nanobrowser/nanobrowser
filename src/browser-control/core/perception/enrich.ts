@@ -158,7 +158,8 @@ export function enrichFrame(
     const parent = doc.byIndex[node.parent];
     const signal = layoutSignal(node, parent);
     if (!signal) continue;
-    if (insideActionable(node) && !isNativeControl(node) && !existing?.name) continue;
+    // A sortable list can listen for presses on every row through one handler on the list itself.
+    if (insideActionable(node) && signal !== 'drag handle' && !isNativeControl(node) && !existing?.name) continue;
     const digest = doc.digest(node.index);
     // A field is named by its aria-label, labels or title (the sources revalidation checks), never by what it holds:
     // a textarea's text or a select's options can be secrets.

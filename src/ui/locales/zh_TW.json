@@ -203,6 +203,7 @@
   "act.type": "在 {target} 中輸入",
   "act.press": "按下了 {keys}",
   "act.hover": "指向了 {target}",
+  "act.drag": "拖曳了 {target}",
   "act.scroll": "捲動了",
   "act.dialog": "回答了對話框",
   "act.ask": "詢問了你",

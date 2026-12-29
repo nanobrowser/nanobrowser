@@ -172,4 +172,4 @@ export const TASKS: EvalTask[] = [
 ];
 
 /** The tool list the evaluations try for small models. */
-export const SHORT_TOOLS_OFF = ['screenshot', 'wait', 'handle_dialog', 'fill_form', 'hover', 'tabs', 'upload'];
+export const SHORT_TOOLS_OFF = ['screenshot', 'wait', 'handle_dialog', 'fill_form', 'hover', 'drag', 'tabs', 'upload'];

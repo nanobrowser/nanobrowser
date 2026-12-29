@@ -123,6 +123,13 @@ export const PressArgsSchema = z.strictObject({
 
 export const HoverArgsSchema = z.strictObject({ ...actionCommon, target: TargetSchema });
 
+const dragElement = z.union([RefTargetSchema, SemanticTargetSchema]);
+export const DragArgsSchema = z.strictObject({
+  ...actionCommon,
+  target: dragElement.describe('The element to drag'),
+  to: dragElement.describe('The element to drag it onto'),
+});
+
 export const ScrollArgsSchema = z.strictObject({
   ...actionCommon,
   target: TargetSchema.optional().describe('The container to scroll; default: the page'),
@@ -204,6 +211,7 @@ export type FillFormArgs = z.infer<typeof FillFormArgsSchema>;
 export type TypeArgs = z.infer<typeof TypeArgsSchema>;
 export type PressArgs = z.infer<typeof PressArgsSchema>;
 export type HoverArgs = z.infer<typeof HoverArgsSchema>;
+export type DragArgs = z.infer<typeof DragArgsSchema>;
 export type ScrollArgs = z.infer<typeof ScrollArgsSchema>;
 export type WaitArgs = z.infer<typeof WaitArgsSchema>;
 export type NavigateArgs = z.infer<typeof NavigateArgsSchema>;

@@ -7,6 +7,7 @@ import type { GuardReport } from '../../probe';
 import type { ToolContext } from '../controller';
 import type { CdpPort, FrameRecord } from '../ports';
 import type { Point } from '../geometry';
+import { NodeArg } from '../probe-client';
 import { assertAsShown } from './resolve';
 import type { ResolvedTarget } from './resolve';
 import { afterInput, assertJudged } from './gate';
@@ -45,7 +46,7 @@ export function watchDialog(cdp: CdpPort) {
 }
 
 /** Sends one input command, raced against a dialog. A dialog that opens first wins; the command stays outstanding. */
-async function sendRaced(
+export async function sendRaced(
   cdp: CdpPort,
   params: object,
   dialog: Promise<DialogInfo>,
@@ -70,9 +71,11 @@ function ancestorFrames(target: ResolvedTarget): FrameRecord[] {
  * Arms the pointer guard in the target's frame and the ancestor guard in every ancestor frame. Keys have their own
  * guard (key-guard.ts).
  */
-async function armGuards(ctx: ToolContext, target: ResolvedTarget): Promise<FrameRecord[]> {
+async function armGuards(ctx: ToolContext, target: ResolvedTarget, drop?: ResolvedTarget): Promise<FrameRecord[]> {
   const probe = ctx.tab().probe!;
-  await probe.call(target.frame, target.objectId, 'armGuard', 'pointer');
+  if (drop)
+    await probe.call(target.frame, target.objectId, 'armGuard', 'pointer', 4000, false, new NodeArg(drop.objectId));
+  else await probe.call(target.frame, target.objectId, 'armGuard', 'pointer');
   const ancestors = ancestorFrames(target);
   for (const frame of ancestors) await probe.callGlobal(frame, 'armAncestorGuard').catch(() => undefined);
   return ancestors;
@@ -112,7 +115,12 @@ export interface ClickOptions {
  * judged, still do what the gate judged and go where policy layer 2 allows. A release is what activates, so what a
  * click does is decided when the release arrives, not when the target was resolved.
  */
-async function stillJudged(ctx: ToolContext, target: ResolvedTarget, gate: GateResult | undefined): Promise<void> {
+export async function stillJudged(
+  ctx: ToolContext,
+  target: ResolvedTarget,
+  gate: GateResult | undefined,
+  action = 'the click',
+): Promise<void> {
   // The record context too: a hover handler that makes the row show another record must not get the click that was
   // approved for the first one.
   await assertAsShown(ctx, target, { context: true });
@@ -127,10 +135,10 @@ async function stillJudged(ctx: ToolContext, target: ResolvedTarget, gate: GateR
       shown: target.record.print.shown,
       role: target.record.print.role,
       description: target.description,
-      action: 'the click',
+      action,
     },
     gate,
-    'the click',
+    action,
   );
   await preflightNavigation(ctx, target.frame, target.objectId, 'activate', target.description);
 }

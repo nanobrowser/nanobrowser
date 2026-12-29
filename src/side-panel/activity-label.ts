@@ -37,6 +37,7 @@ const LABELS: Record<string, MessageKey> = {
   type: 'act.type',
   press: 'act.press',
   hover: 'act.hover',
+  drag: 'act.drag',
   scroll: 'act.scroll',
   handle_dialog: 'act.dialog',
   ask_user: 'act.ask',
