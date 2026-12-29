@@ -5,6 +5,7 @@ import type { LoopEnd } from '@src/agent/loop';
 import type { HostPort } from '@src/agent/ports';
 import type { Session, UserStepDetails } from '@src/browser-control';
 import { agentSystemPrompt } from '@src/agent/prompt';
+import { jevShouldFinish } from '@src/llm/jev';
 import { toolsForRun } from '@src/agent/tools';
 import { toDisplay } from '@src/agent/display';
 import {
@@ -26,7 +27,7 @@ import {
   titleFrom,
   updateConversation,
 } from '@src/store/conversations';
-import { DEFAULT_SETTINGS, getLive, removeLive, setLive, settingsStorage } from '@src/store/settings';
+import { DEFAULT_SETTINGS, getLive, keysStorage, removeLive, setLive, settingsStorage } from '@src/store/settings';
 import { NOTE_LABEL, RunWriter } from '@src/agent/records';
 import { planRestore, RESTART_NOTE, takenOver } from '@src/agent/restore';
 import { runCompaction } from '@src/agent/compaction';
@@ -1299,6 +1300,8 @@ export class RunManager {
         this.#modes.set(conversationId, conversation.mode);
         const session = await this.#openSession(conversationId);
         record.tabs = session.tabIds();
+        const jevKey = settings.jevEnabled ? (await keysStorage.get()).jev : undefined;
+        const jevThreshold = Math.min(0.99, Math.max(0.5, settings.jevThreshold || 0.85));
         const tools = toolsForRun({ vision: model.profile.vision });
         const loop = new AgentLoop({
           conversationId,
@@ -1317,6 +1320,13 @@ export class RunManager {
           signal: controller.signal,
           emit: event => this.emit(conversationId, event),
           turnCap: settings.turnCap,
+          ...(jevKey
+            ? {
+                jev: {
+                  shouldFinish: (state: string) => jevShouldFinish(jevKey, state, jevThreshold, controller.signal),
+                },
+              }
+            : {}),
           thumbnail,
           agentTool: (call, signal) => this.#agentTool(conversationId, call, signal),
           restore: restore ? { debt: restore.debt as DebtEntry[], guards: restore.guards } : undefined,

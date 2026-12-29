@@ -9,8 +9,50 @@ import { DATA_REQUEST } from '@src/ui/protocol';
 import { useStorage } from '@src/ui/hooks';
 import { deleteOldChats, oldChatsFilename, oldChatsMarkdown, oldChatsStorage, readOldChats } from '@src/store/legacy';
 import type { OldChat } from '@src/store/legacy';
+import { DEFAULT_SETTINGS, keysStorage, settingsStorage } from '@src/store/settings';
 
 const NO_CHATS: OldChat[] = [];
+
+/** Jev fast mode: an optional TypeSafe key and threshold. */
+function JevCard() {
+  const settings = useStorage(settingsStorage, DEFAULT_SETTINGS);
+  const keys = useStorage(keysStorage, {});
+  const key = keys.jev ?? '';
+  const save = (patch: Partial<typeof settings>) => void settingsStorage.set({ ...settings, ...patch });
+  return (
+    <SettingsCard title={t('data.jev')} description={t('data.jevHint')} className="flex flex-col gap-3">
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={settings.jevEnabled} onChange={e => save({ jevEnabled: e.target.checked })} />
+        {t('data.jevToggle')}
+      </label>
+      <label className="flex flex-col gap-1 text-xs text-nb-muted">
+        {t('data.jevKey')}
+        <input
+          type="password"
+          aria-label={t('data.jevKey')}
+          className="w-full max-w-sm rounded border border-nb-border bg-transparent px-2 py-1 text-sm text-nb-text"
+          value={key}
+          onChange={e => void keysStorage.set(k => ({ ...k, jev: e.target.value.trim() }))}
+          placeholder="ts_..."
+        />
+      </label>
+      <label className="flex items-center gap-2 text-xs text-nb-muted">
+        {t('data.jevThreshold')}
+        <input
+          type="number"
+          min={0.5}
+          max={0.99}
+          step={0.05}
+          aria-label={t('data.jevThreshold')}
+          className="w-20 rounded border border-nb-border bg-transparent px-2 py-1 text-sm text-nb-text"
+          value={settings.jevThreshold}
+          onChange={e => save({ jevThreshold: Number(e.target.value) })}
+        />
+      </label>
+      <p className="text-xs text-nb-muted">{t('data.jevNote')}</p>
+    </SettingsCard>
+  );
+}
 
 /** Saves the old conversations as one Markdown file, through an anchor's download. */
 async function exportOldChats(): Promise<void> {
@@ -82,6 +124,7 @@ export function DataSection() {
       />
       <SettingsCard title={t('data.conversations')} description={t('data.conversationsHint')} />
       <PreviousCard onDeleted={measure} />
+      <JevCard />
       <PrivacyCard />
       <SettingsCard title={t('data.everything')} description={t('data.everythingHint')} className="flex flex-col gap-2">
         {deleted ? <Notice tone="ok">{t('data.deleted')}</Notice> : null}

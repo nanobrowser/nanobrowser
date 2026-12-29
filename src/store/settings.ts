@@ -38,6 +38,10 @@ export interface Settings {
   analyticsStats: boolean;
   /** A glowing border on the pages a working run acts on. */
   pageBorder: boolean;
+  /** Jev fast mode: ask TypeSafe Jev before a turn whether the task is already finished. Needs a Jev key. */
+  jevEnabled: boolean;
+  /** How sure Jev must be before the run offers only `done`. */
+  jevThreshold: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -57,6 +61,8 @@ export const DEFAULT_SETTINGS: Settings = {
   analyticsPing: true,
   analyticsStats: true,
   pageBorder: true,
+  jevEnabled: false,
+  jevThreshold: 0.85,
 };
 
 /** Stored settings over the defaults, so a field added later has its default. */

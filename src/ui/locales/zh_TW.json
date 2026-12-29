@@ -469,5 +469,11 @@
   "models.noReasoning": "不推理",
   "notice.reasoningDropped": "此模型不接受推理設定；將不使用該設定繼續。",
   "notice.imagesDropped": "此模型不接受圖片；將不使用圖片繼續。",
-  "notice.stopped": "已停止 · 接下來要 Nanobrowser 做什麼？"
+  "notice.stopped": "已停止 · 接下來要 Nanobrowser 做什麼？",
+  "data.jevHint": "在模型回合前詢問 TypeSafe Jev 任務是否已經完成。預設關閉。",
+  "data.jevToggle": "使用 Jev 快速模式",
+  "data.jevThreshold": "所需信心度",
+  "data.jevNote": "在有工具結果且沒有待驗證操作時，Nanobrowser 會把使用者任務和最新結果傳送到 api.typesafe.ai。如果 Jev 的把握至少達到此值，下一回合只能呼叫 done。出現錯誤或信心度不足時照常繼續。",
+  "data.jevKey": "TypeSafe API 金鑰",
+  "data.jev": "Jev 快速模式"
 }
