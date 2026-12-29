@@ -15,6 +15,7 @@ export const PROVIDER_KINDS: readonly ProviderKind[] = [
   'ollama',
   'lmstudio',
   'openrouter',
+  'opencode',
   'bedrock',
 ];
 export const BROWSERS = ['chrome', 'edge', 'other'] as const;

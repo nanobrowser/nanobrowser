@@ -46,6 +46,7 @@ export const KINDS: KindInfo[] = [
   { kind: 'openai', label: 'OpenAI', needsKey: true, keyUrl: 'https://platform.openai.com/api-keys' },
   { kind: 'gemini', label: 'Google Gemini', needsKey: true, keyUrl: 'https://aistudio.google.com/apikey' },
   { kind: 'openrouter', label: 'OpenRouter', needsKey: true },
+  { kind: 'opencode', label: 'OpenCode Zen / Go', needsKey: true, baseUrl: 'https://opencode.ai/zen/go/v1' },
   { kind: 'bedrock', label: 'AWS Bedrock', needsKey: true, baseUrl: 'us-east-1' },
   { kind: 'ollama', label: 'Ollama', needsKey: false, baseUrl: 'http://localhost:11434' },
   { kind: 'lmstudio', label: 'LM Studio', needsKey: false, baseUrl: 'http://localhost:1234' },
@@ -570,7 +571,8 @@ function ProviderItem({ provider }: { provider: ProviderConfig }) {
             {keyUrl && !key ? <KeyLink href={keyUrl} /> : null}
           </Line>
         ) : null}
-        {local || provider.kind === 'bedrock' ? (
+        {/* OpenCode's address picks the plan: Go (the default) or Zen (https://opencode.ai/zen/v1). */}
+        {local || provider.kind === 'bedrock' || provider.kind === 'opencode' ? (
           <Line label={provider.kind === 'bedrock' ? t('models.region') : t('models.baseUrl')}>
             <Input
               aria-label={provider.kind === 'bedrock' ? t('models.region') : t('models.baseUrl')}

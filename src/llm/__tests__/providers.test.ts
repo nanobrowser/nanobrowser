@@ -223,6 +223,29 @@ describe('providers', () => {
     expect(r.url).toBe('https://openrouter.ai/api/v1/chat/completions');
     expect(r.headers.get('x-title')).toBe('Nanobrowser');
   });
+
+  it('OpenCode: Go by default, with a session id that is the same for each request of a model', async () => {
+    const { fetch, requests } = captureFetch();
+    const chat = createModel({ kind: 'opencode', modelName: 'deepseek-v4.1-flash', apiKey: 'k' }, { fetch });
+    for (let i = 0; i < 2; i++) {
+      await streamTurn({ chat, system: 'You are a test.', messages: [{ role: 'user', content: 'hi' }], tools });
+    }
+    expect(requests[0].url).toBe('https://opencode.ai/zen/go/v1/chat/completions');
+    const ids = requests.map(r => r.headers.get('x-opencode-session'));
+    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ids[1]).toBe(ids[0]);
+  });
+
+  it('OpenCode: Zen at its own address', async () => {
+    const r = await capture({ kind: 'opencode', modelName: 'm', baseUrl: 'https://opencode.ai/zen/v1', apiKey: 'k' });
+    expect(r.url).toBe('https://opencode.ai/zen/v1/chat/completions');
+    expect(r.headers.get('x-opencode-session')).not.toBeNull();
+  });
+
+  it('an OpenAI-compatible endpoint gets no OpenCode session id', async () => {
+    const r = await capture({ kind: 'openai-compatible', modelName: 'm', baseUrl: 'https://opencode.ai/zen/go/v1' });
+    expect(r.headers.get('x-opencode-session')).toBeNull();
+  });
 });
 
 describe('redactingFetch', () => {
